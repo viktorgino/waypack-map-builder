@@ -382,7 +382,7 @@ def check_sizes(checks, downloads, extract, known):
     if "bin_bytes" in known:
         limits["1.5 times the .bin of the same region"] = 1.5 * known["bin_bytes"] / 1e6
     limits["1.15 times the extract"] = 1.15 * extract.stat().st_size / 1e6
-    # one of them is enough: the .bin and the extract are of different days
+    # the first one counts, both are shown
     for name, limit in limits.items():
         print(f"       the download has {load:.0f} MB, {name} are {limit:.0f} MB")
     name, limit = next(iter(limits.items()))

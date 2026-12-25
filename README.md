@@ -39,7 +39,24 @@ The map only works with a version of Navit that knows the format `waypack`.
 
 ### What it needs
 
-NUMBERS
+Measured in a virtual machine with 3 processor cores and 6 GB of memory, on a laptop that also did other work. The report of each build has these numbers for every step.
+
+| | Wales | Scotland | England, only estimated |
+| --- | --- | --- | --- |
+| Data | 150 MB | 332 MB | 1,730 MB |
+| Time | 12 to 15 minutes | 27 minutes | 2.5 hours |
+| Memory of the largest program | 2.3 GB | 3.2 GB | 14 GB |
+| Disk space while it works | 0.9 GB | 2.1 GB | 11 GB |
+| The map on the device | 246 MB | 518 MB | 2.4 to 2.8 GB |
+| Its download | 161 MB | 356 MB | 1.6 to 1.9 GB |
+
+The data, the water polygons (0.9 GB) and the image (0.5 GB, more while it is made) need disk space as well.
+
+**England wasn't built yet.** The estimate continues the line from Wales to Scotland. The programs that read the data into the memory of Python, `extract` and `index`, would need about 9 GB each, and Tilemaker takes up to 14 GB, but can do with less because it keeps a part of its data in files. So a computer with 16 GB should be enough, one with 8 GB isn't.
+
+`check_content` doesn't accept a download of more than 1.5 times the `.bin` map of the same region, or 1.15 times the data if there is no such map. Now it is 1.30 times for Wales and 1.27 times for Scotland.
+
+Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its list of countries. That does no harm: these are special rules for countries that aren't in the data.
 
 ## Regions
 
