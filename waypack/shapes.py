@@ -20,11 +20,12 @@ class Relations:
         self._ways = objects["ways"]
         self._nodes = objects["nodes"]
 
-    def area(self, relation, gap=0):
+    def area(self, relation, gap=0, missing_part=0):
         """
         The area inside of the lines of a relation
 
-        :param gap: Metres. If only a few lines are missing at the edge of the extract, holes up to this size are closed
+        :param gap: Metres. If lines are missing at the edge of the extract, holes up to this size are closed
+        :param missing_part: How many of the lines may be missing for that, from 0 to 1
         :return: `None` if it isn't complete
         """
         lines, missing, count = [], 0, 0
@@ -39,7 +40,7 @@ class Relations:
                 missing += 1
         rings, loose = self._connect(lines)
         if loose or missing:
-            if not gap or missing > count / 50:
+            if not gap or missing > count * missing_part:
                 return None
             if not self._close_gaps(rings, loose, gap):
                 return None

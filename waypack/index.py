@@ -24,6 +24,8 @@ from waypack.shapes import Relations, inner_point, main_part, mercator_area, nea
 OSM = {"n": 0, "w": 1, "r": 2}
 
 OUTSIDE = 100  # metres. The outlines of two regions don't fit exactly, so both have what is on the border
+# A county at the border of the region lacks the lines that are on the other side. Its neighbour lacks most of them.
+COUNTY_GAP, COUNTY_MISSING = 5000, 0.25
 SAME_PLACE = 5000  # metres between the area and the node of a place, if they have the same name
 SAME_POI = 500  # the same for a relation of a point of interest
 FAR_TOWN = 30000  # a town that an address names isn't farther away
@@ -88,7 +90,7 @@ class Region:
     def __init__(self, outline):
         area = mercator_area(outline)
         shapely.prepare(area)
-        self._area = area
+        self.area = area
         self._border = shapely.boundary(area)
         shapely.prepare(self._border)
 
@@ -97,7 +99,7 @@ class Region:
         if not len(positions):
             return numpy.zeros(0, bool)
         points = points_of(positions)
-        ret = shapely.intersects(self._area, points)
+        ret = shapely.intersects(self.area, points)
         outside = numpy.flatnonzero(~ret)
         if len(outside):
             scales = scales_of([positions[i] for i in outside])
@@ -111,7 +113,7 @@ class Region:
 class Areas:
     """Country, state, counties and municipalities"""
 
-    def __init__(self, relations, shapes, region):
+    def __init__(self, relations, shapes, region, outline):
         self.rows = []
         country = None
         for osm, relation in sorted(relations.items()):
@@ -120,7 +122,10 @@ class Areas:
                 continue
             name = relation["names"].get("name") or relation["names"].get("name:en")
             is_country = admin["level"] == 2 and admin["country"] in region.countries
-            area = shapes.area(relation, gap=5000)
+            area = shapes.area(relation, COUNTY_GAP, COUNTY_MISSING)
+            if area is None and osm == region.outline_relation:
+                # an extract can lack a part of the border of its own region
+                area = outline.area
             if not name or area is None and not is_country:
                 continue
             row = dict(name=name, names=relation["names"], level=admin["level"], area=area, parent=None, osm=osm,
@@ -697,7 +702,7 @@ def main(region_id, build, source, result):
     relation_pois = add_relations(objects, shapes)
     inside = outline.contains([house[6] for house in objects["houses"]])
     objects["houses"] = [house for house, is_inside in zip(objects["houses"], inside) if is_inside]
-    areas = Areas(objects["relations"], shapes, region)
+    areas = Areas(objects["relations"], shapes, region, outline)
     places = Places(objects["places"], region, outline, areas)
     print(f"{len(places.rows)} places")
     streets = Streets(objects.pop("streets"), objects["houses"], places, outline)
