@@ -1,7 +1,7 @@
 """Makes the tiles for drawing the map with Tilemaker, chapter 3 of the format.
 
     python3 -m waypack.tiles <region id> <extract.osm.pbf> <sea.geojson> <sea-pieces.geojson> <work folder>
-                             <tiles.pmtiles> <threads>
+                             <tiles.pmtiles>
 
 What is in the tiles is decided in profile/: tiles.lua, rules.txt and levels.txt.
 """
@@ -91,7 +91,7 @@ def useful_tiles(archive, outline):
                 yield tile, content
 
 
-def main(region_id, extract, sea, sea_in_pieces, work, result, threads):
+def main(region_id, extract, sea, sea_in_pieces, work, result):
     region = regions.find(region_id)
     work = Path(work)
     outline = region.outline().bounds
@@ -103,12 +103,14 @@ def main(region_id, extract, sea, sea_in_pieces, work, result, threads):
     store = work / "tilemaker-store"
     store.mkdir(exist_ok=True)
     raw = work / "tilemaker.pmtiles"
+    # With several threads the order of the features and the cuts of areas are different each time. One takes about twice
+    # as long, but two builds from the same data are the same.
     subprocess.run(
         ["tilemaker", "--input", extract, "--output", raw, "--config", config, "--process", PROFILE / "tiles.lua",
-         "--store", store, "--threads", threads, "--quiet"],
+         "--store", store, "--threads", "1", "--quiet"],
         env=os.environ | {"WAYPACK_PROFILE": str(PROFILE)}, check=True)  # fmt: skip
 
-    # Tilemaker writes the tiles in the order in which its threads finish them
+    # Tilemaker writes the tiles in another order than the format wants
     archive = pmtiles.Archive(raw)
     if (archive.header.min_zoom, archive.header.max_zoom) != (LEVELS[-1], LEVELS[0]):
         raise SystemExit("Tilemaker has written other levels")

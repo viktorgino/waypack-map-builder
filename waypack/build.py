@@ -104,7 +104,7 @@ def parse_arguments():
     parser.add_argument("output", type=Path, help="folder for all packages")
     parser.add_argument("--water", type=Path, help="water-polygons-split-4326.zip, loaded if it is missing")
     parser.add_argument("--number", type=int, default=1, help="for another build of the same data, from 1 on")
-    parser.add_argument("--threads", type=int, default=os.cpu_count(), help="more of them need more memory")
+    parser.add_argument("--threads", type=int, default=os.cpu_count(), help="only for the routing data")
     parser.add_argument("--keep", action="store_true", help="don't delete the work folder")
     return parser.parse_args()
 
@@ -140,7 +140,7 @@ def main():
     (work / "objects.pickle").unlink()
     seas = work / "sea.geojson", work / "sea-pieces.geojson"
     steps.run("sea", region.id, water, *seas)
-    steps.run("tiles", region.id, extract, *seas, work, parts["tiles"], threads)
+    steps.run("tiles", region.id, extract, *seas, work, parts["tiles"])
     steps.run("routing", region.id, build, osm_time[:10], extract, work, parts["routing"], threads)
     steps.run("manifest", region.id, build, osm_time, device, load)
     steps.run("check_package", device, load)
