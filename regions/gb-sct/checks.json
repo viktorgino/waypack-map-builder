@@ -48,6 +48,11 @@
     ["Glaschu", 55.861, -4.25]
   ],
   "addresses": [
+    ["1", "Princes Street", "Edinburgh", 55.9528, -3.1895],
+    ["21", "George IV Bridge", "Edinburgh", 55.9476, -3.1916],
+    ["12", "Rose Street", "Glasgow", 55.866, -4.2603],
+    ["217", "Sauchiehall Street", "Glasgow", 55.8655, -4.264],
+    ["1", "Riverside Esplanade", "Dundee", 56.457, -2.9668]
   ],
   "routes": [
     ["Edinburgh - Glasgow", 55.953, -3.189, 55.861, -4.25, 76],
