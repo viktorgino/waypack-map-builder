@@ -1,7 +1,6 @@
 """Makes the routing data with Valhalla, chapter 4 of the format.
 
     python3 -m waypack.routing <region id> <build> <date of the data> <extract.osm.pbf> <work folder> <routing.tar>
-                               <threads>
 """
 
 import io
@@ -136,14 +135,15 @@ def write_tar(folder, path):
     print(f"{len(files)} tiles, {path.stat().st_size / 1e6:.1f} MB")
 
 
-def main(region_id, build, date, extract, work, result, threads):
+def main(region_id, build, date, extract, work, result):
     region, work = regions.find(region_id), Path(work).resolve()
     (work / "valhalla").mkdir()
     settings = make_settings(work, build, region, "car")
     make_admins(region, settings, work)
     make_timezones(region, work / "timezones.sqlite")
     program = VALHALLA / "valhalla/bin/valhalla_build_tiles"
-    subprocess.run([program, "-c", settings, "-j", threads, extract], check=True)
+    # Several threads can write the same tile at once, and then a restriction gets lost now and then
+    subprocess.run([program, "-c", settings, "-j", "1", extract], check=True)
     valhalla_program("clean", work / "valhalla", date)
     write_tar(work / "valhalla", Path(result))
 

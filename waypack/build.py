@@ -1,7 +1,7 @@
 """Makes the Waypack of a region from an extract of OpenStreetMap: tiles, search index, routes and manifest.
 
     python3 -m waypack.build <region id> <extract.osm.pbf> <output folder> [--water <file>] [--number <1-99>]
-                             [--threads <number>] [--keep]
+                             [--keep]
 
     <output>/<region>/<build>-car/          the package as Navit opens it
     <output>/<region>/<build>-download/     the same for a server, compressed
@@ -10,6 +10,8 @@
 
 The first two only get their names after all checks. Each step is a program of its own, so its memory is free again
 afterwards, and it can be tried alone. This file only knows their order.
+
+Tilemaker and Valhalla only get one thread. With more of them two builds from the same data weren't the same.
 """
 
 import argparse
@@ -104,7 +106,6 @@ def parse_arguments():
     parser.add_argument("output", type=Path, help="folder for all packages")
     parser.add_argument("--water", type=Path, help="water-polygons-split-4326.zip, loaded if it is missing")
     parser.add_argument("--number", type=int, default=1, help="for another build of the same data, from 1 on")
-    parser.add_argument("--threads", type=int, default=os.cpu_count(), help="only for the routing data")
     parser.add_argument("--keep", action="store_true", help="don't delete the work folder")
     return parser.parse_args()
 
@@ -133,7 +134,7 @@ def main():
         path.mkdir(parents=True)
     print(f"{region.name['en']}, build {build}, data of {osm_time}", flush=True)
 
-    steps, threads = Steps(work), arguments.threads
+    steps = Steps(work)
     parts = {part: device / name for part, name in PARTS.items()}
     steps.run("extract", extract, work / "objects.pickle")
     steps.run("index", region.id, build, work / "objects.pickle", parts["search"])
@@ -141,7 +142,7 @@ def main():
     seas = work / "sea.geojson", work / "sea-pieces.geojson"
     steps.run("sea", region.id, water, *seas)
     steps.run("tiles", region.id, extract, *seas, work, parts["tiles"])
-    steps.run("routing", region.id, build, osm_time[:10], extract, work, parts["routing"], threads)
+    steps.run("routing", region.id, build, osm_time[:10], extract, work, parts["routing"])
     steps.run("manifest", region.id, build, osm_time, device, load)
     steps.run("check_package", device, load)
     steps.run("check_content", region.id, extract, device, load)
@@ -150,7 +151,7 @@ def main():
     for part in manifest["parts"]:
         steps.report[part["part"] + "_bytes"] = {form: part[form]["size"] for form in ("installed", "download")}
     inputs = {path.name: sha256(path) for path in (extract, water)}
-    text = json.dumps({"build": build, "threads": threads, "inputs": inputs, "steps": steps.report}, indent=2)
+    text = json.dumps({"build": build, "inputs": inputs, "steps": steps.report}, indent=2)
     report.write_text(text + "\n", encoding="utf-8")
     load.rename(downloads)
     device.rename(package)
