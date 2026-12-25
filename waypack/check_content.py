@@ -1,8 +1,9 @@
 """Checks whether everything is in a package that has to be there, chapter 5 ("Every town has to be found") and others.
 
-    python3 -m waypack.check_content <region id> <extract.osm.pbf> <package folder> <download folder>
+    python3 -m waypack.check_content <region id> <extract.osm.pbf> <package folder> <download folder> <counts.json>
 
 What is known about the region is in regions/<id>/checks.json, which should come from other sources than OpenStreetMap.
+The last file is a result: how much of everything there is, for comparing the next build with it.
 All checks are run, and any that fails stops the build.
 """
 
@@ -15,13 +16,13 @@ import sys
 import tempfile
 from array import array
 from bisect import bisect_left
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 import numpy
 import shapely
 
-from waypack import house_list, normaliser, pmtiles, regions, vector_tile
+from waypack import counts, house_list, normaliser, pmtiles, regions, vector_tile
 from waypack.check_package import open_search
 from waypack.normaliser import normalised
 from waypack.package import DOWNLOADS, PARTS
@@ -30,6 +31,10 @@ from waypack.routing import valhalla_program
 from waypack.tiles import LEVELS, PROFILE
 
 ADDRESSES, ENOUGH_ADDRESSES = 1000, 0.99
+NAMES = 1000  # so many random streets and points of interest are looked for
+FAR_TOWN = 25_000  # metres, a district isn't farther away from its town
+FAR_WORD = 30_000  # nor is a street that is listed for a town
+IN_A_COUNTY = 0.99  # of the villages and towns. Rocks and islets are in none, and the county of some islands lacks them.
 NEAR_HOUSE = 15  # metres, from a position to the house number that is its address
 KNOWN_TOWN = 3000  # metres, the middle of a large town isn't the same for everybody
 KNOWN_ADDRESS = 300
@@ -129,13 +134,13 @@ def read_text(extract):
     """
     Reads an extract by another way than extract.py, with the program osmium and its format OPL
 
-    :return: the places as (kind, id, tags, positions), and the complete addresses as (number, street, town, one
-             position, whether it is a node)
+    :return: the places as (kind, id, tags, positions), the complete addresses as (number, street, town, one
+             position, whether it is a node), and the administrative areas as (level, name, position of their centre)
     """
     unescape = lambda text: re.sub("%([0-9a-f]+)%", lambda m: chr(int(m[1], 16)), text)  # noqa: E731
-    nodes, ways, places, addresses = Nodes(), {}, [], []
+    nodes, ways, places, addresses, areas = Nodes(), {}, [], [], []
     command = ["osmium", "tags-filter", "--no-progress", "-f", "opl,add_metadata=false", "-o", "-", extract,
-               "nwr/place", "nwr/addr:housenumber"]  # fmt: skip
+               "nwr/place", "nwr/addr:housenumber", "r/boundary=administrative"]  # fmt: skip
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         for text in process.stdout:
             kind, osm, tags, members = text[0], int(text[1 : text.index(" ")]), {}, []
@@ -149,7 +154,11 @@ def read_text(extract):
                 members = array("q", [int(node[1:]) for node in fields.get("N", "").split(",") if node])
                 ways[osm] = members
             elif kind == "r":
-                for member in filter(None, fields.get("M", "").split(",")):
+                own = [member for member in fields.get("M", "").split(",") if member]
+                if tags.get("boundary") == "administrative" and tags.get("name"):
+                    centre = [int(m[1 : m.index("@")]) for m in own if re.fullmatch("n.*@(admin_centre|label)", m)]
+                    areas += [(tags.get("admin_level"), tags["name"], position) for position in nodes.get(centre)[:1]]
+                for member in own:
                     ref = int(member[1 : member.index("@")])
                     if member[0] == "w" and ref not in ways:
                         members = []  # it is cut off by the extract
@@ -162,7 +171,7 @@ def read_text(extract):
                 addresses += [(number, street, town, position, kind == "n") for position in nodes.get(members[:1])]
     if process.returncode != 0:
         raise SystemExit("osmium can't read the extract")
-    return places, addresses
+    return places, addresses, areas
 
 
 def check_places(checks, search, region, inside, places):
@@ -194,6 +203,86 @@ def check_places(checks, search, region, inside, places):
 def spread(positions):
     lat, lng = [p[0] for p in positions], [p[1] for p in positions]
     return metres((min(lat), min(lng)), (max(lat), max(lng)))
+
+
+def check_towns(checks, search):
+    """A district belongs to a town near it, and only streets near a town are listed for it"""
+    wrong, total = [], 0
+    for row, name, town in search.db.execute("select id, name, town from place where town is not null"):
+        total += 1
+        distance = metres(search.positions[row], search.positions[town])
+        if distance > FAR_TOWN:
+            wrong.append(f"{name} belongs to a place that is {distance / 1000:.0f} km away")
+    checks.result("districts are near their towns", wrong, total)
+
+    streets = {row: (name, (lat, lng)) for row, name, lat, lng in
+               search.db.execute("select id, name, lat, lng from street")}  # fmt: skip
+    wrong, total = [], 0
+    for place, position in search.positions.items():
+        for (row,) in search.db.execute("select rowid >> 2 from words where words match ?", (f'"\ue001{place}"',)):
+            total += 1
+            name, middle = streets[row]
+            if metres(middle, position) > FAR_WORD:
+                wrong.append(f"{name} is listed for the place {place}")
+    checks.result("streets are near the towns that they are listed for", wrong, total)
+
+
+def check_areas(checks, search, region, inside, areas, known):
+    """The names of state and county are right, compared with the official outline and with a list"""
+    db, names, parents = search.db, defaultdict(set), {}
+    for row, name, level, parent in db.execute("select id, name, level, parent from area"):
+        parents[row] = level, parent
+        names[row].add(normalised(name))
+    for row, name in db.execute("select object >> 2, name from name where object & 3 = 3"):
+        names[row].add(normalised(name))
+    of_place = dict(db.execute("select id, area from place"))
+
+    def around(place):
+        """The areas that a place is in, as (level, id)"""
+        ret, row = [], of_place[place]
+        while row is not None:
+            level, parent = parents[row]
+            ret.append((level, row))
+            row = parent
+        return ret
+
+    own = {row for row in parents if normalised(region.name["en"]) in names[row]}
+    rows = [row for row, is_inside in zip(of_place, inside(list(search.positions.values()))) if is_inside]
+    outside = [row for row in rows if not own & {area for _, area in around(row)}]
+    # the official border can be a few metres beside the simple one that is used here
+    wrong = [f"{len(outside)} places aren't in {region.name['en']}"] if len(outside) > len(rows) / 1000 else []
+    checks.result("the places are in the area of the region", wrong, 1)
+    settled = "('place=city', 'place=town', 'place=village', 'place=suburb')"
+    settled = {row for (row,) in db.execute(f"select p.id from place p join kind k on k.id = kind where tag in {settled}")}
+    rows = [row for row in rows if row in settled]
+    count = sum(any(5 <= level <= 8 for level, _ in around(row)) for row in rows)
+    wrong = [f"{len(rows) - count} of {len(rows)} are in none"] if count < IN_A_COUNTY * len(rows) else []
+    checks.result("towns and villages are in a county", wrong, 1)
+
+    here = [area for area, is_inside in zip(areas, inside([area[2] for area in areas])) if is_inside]
+    here = [name for level, name, _ in here if level in ("3", "4", "5", "6", "7")]
+    all_names = set().union(*names.values())
+    wrong = [name for name in here if normalised(name) not in all_names]
+    checks.result("administrative areas of the extract are in the index", wrong, len(here))
+
+    wrong = []
+    for town, county in known["counties"]:
+        hits = search.rows(f"{town} {county}", 0)
+        if not any(row in search.places[town] and any(normalised(county) in names[area] for _, area in around(row))
+                   for row in hits):  # fmt: skip
+            wrong.append(f"{town}, {county}")
+    checks.result("known towns are found with their county", wrong, len(known["counties"]))
+
+
+def check_names(checks, search):
+    """Random streets and points of interest are found by their name, all places were looked for already"""
+    choice = random.Random(1)
+    for kind, table in ((1, "street"), (2, "poi")):
+        rows = search.db.execute(f"select id, name from {table} where name is not null order by id").fetchall()
+        sample = choice.sample(rows, min(NAMES, len(rows)))
+        wrong = [name for row, name in sample if normaliser.words(name)
+                 and not search.rows(name, kind, f"and rowid = {row * 4 + kind}")]  # fmt: skip
+        checks.result(f"random rows of the table {table} are found by their name", wrong, len(sample))
 
 
 def check_addresses(checks, search, inside, known):
@@ -258,16 +347,17 @@ def is_in(feature, x, y):
 
 
 def check_map(checks, search, archive, inside):
-    """The labels are places of the index, and each type is at the levels that levels.txt promises"""
-    labels, count, named = [], Counter(), Counter()
+    """
+    The labels are places of the index, and each type is at the levels that levels.txt promises
+
+    :return: how much of each type there is
+    """
+    labels, found = [], counts.TileCounts()
     for entry in archive.entries:
         level = pmtiles.tile_zxy(entry.tile)[0]
         for feature in vector_tile.features(archive.tile(entry)):
-            kind, name = feature.tags["type"], feature.tags.get("name")
-            # areas can be too small
-            if feature.kind != vector_tile.AREA:
-                count[kind, level] += 1
-                named[kind, level] += name is not None
+            name = feature.tags.get("name")
+            found.add(level, feature)
             if level == LEVELS[0] and feature.layer == "place" and name:
                 x, y = vector_tile.lines(feature)[0][0]
                 # the point of an area can also be in the tile next to it, which readers have to ignore
@@ -283,13 +373,35 @@ def check_map(checks, search, archive, inside):
         if not line or line.startswith("#"):
             continue
         kind, first, first_name = line.split()
-        promises += [(kind, level, count, "") for level in LEVELS[1:] if level >= int(first)]
+        if kind.startswith("poly_"):
+            continue  # areas can be too small for a level
+        promises += [(kind, level, found.all, "") for level in LEVELS[1:] if level >= int(first)]
         if first_name != "-":
-            promises += [(kind, level, named, "the names of ") for level in LEVELS[1:] if level >= int(first_name)]
+            promises += [(kind, level, found.named, "the names of ") for level in LEVELS[1:] if level >= int(first_name)]
     # lines can be too short for a lower level, so there have to be enough of them at the next higher one
     promises = [promise for promise in promises if promise[2][promise[0], promise[1] + 2] >= RARE]
     wrong = [f"{what}{kind} at level {level}" for kind, level, table, what in promises if not table[kind, level]]
     checks.result("types are at the levels that levels.txt promises", wrong, len(promises))
+    return found
+
+
+def check_counts(checks, search, found, region, extract, downloads, result):
+    """Nothing got lost since the extract, nor since an earlier build"""
+    houses = sum(len(search.houses(street)[1]) for (street,) in search.db.execute("select street from house"))
+    wrong, total = counts.compare_with_extract(found, search.db, houses, extract, LEVELS[0], region.postcode)
+    checks.result("common things of the extract are in the map", wrong, total)
+
+    sizes = {part: (downloads / name).stat().st_size for part, (name, _) in DOWNLOADS.items()}
+    counts.write(result, found, counts.of_index(search.db), sizes)
+    earlier = region.folder / "counts.json"
+    if not earlier.is_file():
+        print(f"       there is no {earlier.name} of an earlier build, so nothing can be compared with it")
+        return
+    now, before = (json.loads(path.read_text(encoding="utf-8")) for path in (result, earlier))
+    wrong, total = counts.compare_with_earlier(now, before)
+    checks.result("as much of everything as in the earlier build", wrong, total)
+    if wrong:
+        print(f"       If that is right, {result} has to replace regions/{region.id}/{earlier.name}")
 
 
 def check_sea(checks, archive, known):
@@ -297,18 +409,21 @@ def check_sea(checks, archive, known):
     for entry in archive.entries:
         for i in range(entry.run):
             tiles[pmtiles.tile_zxy(entry.tile + i)] = entry
+    # what has to be there, and what mustn't
+    expected = {"sea": ("sea",), "land": (), "lakes": ("lake",)}
     wrong, total = [], 0
-    for what in ("sea", "land"):
+    for what, waters in expected.items():
         for name, lat, lng, lowest in known[what]:  # an island can be too small for the lower levels
             for level in range(LEVELS[0], lowest - 1, -2):
                 total += 1
                 tile, x, y = tile_of(level, lat, lng)
                 content = vector_tile.features(archive.tile(tiles[tile])) if tile in tiles else ()
-                is_sea = any(is_in(feature, x * feature.extent, y * feature.extent)
-                             for feature in content if feature.tags["type"] == "poly_water_tiled")  # fmt: skip
-                if is_sea != (what == "sea") or tile not in tiles:
+                here = {"sea" if feature.tags["type"] == "poly_water_tiled" else "lake" for feature in content
+                        if feature.tags["type"].startswith("poly_water")
+                        and is_in(feature, x * feature.extent, y * feature.extent)}  # fmt: skip
+                if tile not in tiles or ("sea" in here) != ("sea" in waters) or not here.issuperset(waters):
                     wrong.append(f"no {what} at {name}, level {level}")
-    checks.result("sea and land are where they should be", wrong, total)
+    checks.result("sea, land and lakes are where they should be", wrong, total)
 
 
 def ask_valhalla(path, requests):
@@ -389,8 +504,8 @@ def check_sizes(checks, downloads, extract, known):
     checks.result("the download isn't too large", [f"more than {name}"] if load > limit else [], 1)
 
 
-def main(region_id, extract, package, downloads):
-    region, extract, package = regions.find(region_id), Path(extract), Path(package)
+def main(region_id, extract, package, downloads, result):
+    region, extract, package, downloads = regions.find(region_id), Path(extract), Path(package), Path(downloads)
     known = region.checks()
     outline = region.outline()
     shapely.prepare(outline)
@@ -401,15 +516,19 @@ def main(region_id, extract, package, downloads):
 
     checks = Checks()
     search = Search(package / PARTS["search"])
-    places, addresses = read_text(extract)
+    places, addresses, areas = read_text(extract)
     check_places(checks, search, region, inside, places)
+    check_towns(checks, search)
+    check_areas(checks, search, region, inside, areas, known)
+    check_names(checks, search)
     check_addresses(checks, search, inside, addresses)
     check_known(checks, search, known)
     archive = pmtiles.Archive(package / PARTS["tiles"])
-    check_map(checks, search, archive, inside)
+    found = check_map(checks, search, archive, inside)
+    check_counts(checks, search, found, region, extract, downloads, Path(result))
     check_sea(checks, archive, known)
     check_routes(checks, package / PARTS["routing"], region, known)
-    check_sizes(checks, Path(downloads), extract, known)
+    check_sizes(checks, downloads, extract, known)
     if checks.failed:
         raise SystemExit("These checks have failed: " + "; ".join(checks.failed))
 

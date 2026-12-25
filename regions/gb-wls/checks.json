@@ -44,6 +44,30 @@
     ["Abertawe", 51.621, -3.944],
     ["Wrecsam", 53.046, -2.993]
   ],
+  "counties": [
+    ["Holyhead", "Isle of Anglesey"],
+    ["Bangor", "Gwynedd"],
+    ["Llandudno", "Conwy"],
+    ["Denbigh", "Denbighshire"],
+    ["Mold", "Flintshire"],
+    ["Wrexham", "Wrecsam"],
+    ["Aberystwyth", "Ceredigion"],
+    ["Tenby", "Pembrokeshire"],
+    ["Llanelli", "Carmarthenshire"],
+    ["Gorseinon", "Swansea"],
+    ["Neath", "Neath Port Talbot"],
+    ["Maesteg", "Bridgend"],
+    ["Barry", "Vale of Glamorgan"],
+    ["Radyr", "Cardiff"],
+    ["Pontypridd", "Rhondda Cynon Taf"],
+    ["Dowlais", "Merthyr Tydfil"],
+    ["Blackwood", "Caerphilly"],
+    ["Ebbw Vale", "Blaenau Gwent"],
+    ["Cwmbran", "Torfaen"],
+    ["Chepstow", "Monmouthshire"],
+    ["Caerleon", "Newport"],
+    ["Newtown", "Powys"]
+  ],
   "addresses": [
     ["4", "Chapel Row", "Merthyr Tydfil", 51.7504, -3.3854],
     ["46", "Clwyd Street", "Ruthin", 53.114, -3.3138],
@@ -83,5 +107,9 @@
     ["Brecon Beacons", 51.884, -3.437, 6],
     ["Llandudno", 53.324, -3.83, 10],
     ["Caldey", 51.637, -4.685, 10]
+  ],
+  "lakes": [
+    ["Bala Lake", 52.89, -3.62, 8],
+    ["Lake Vyrnwy", 52.78, -3.5, 10]
   ]
 }

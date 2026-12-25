@@ -31,6 +31,8 @@ class Steps:
             arguments[1].write_text("objects")
         elif name == "manifest":
             (arguments[3] / "manifest.json").write_text('{"parts": []}')
+        elif name == "check_content":
+            arguments[4].write_text("{}")
 
 
 class Folders(unittest.TestCase):
@@ -57,7 +59,7 @@ class Folders(unittest.TestCase):
 
     def test_finished_build(self):
         self.assertIn(f"Finished: {self.output}", self.build())
-        self.assertEqual(["car", "download", "report.json"], self.names())
+        self.assertEqual(["car", "counts.json", "download", "report.json"], self.names())
         with self.assertRaisesRegex(SystemExit, "is there already"):
             self.build()
 
@@ -66,7 +68,7 @@ class Folders(unittest.TestCase):
             self.build(type("Fails", (Steps,), {"fails": "check_content"}))
         self.assertEqual(["work"], self.names())
         self.build()
-        self.assertEqual(["car", "download", "report.json"], self.names())
+        self.assertEqual(["car", "counts.json", "download", "report.json"], self.names())
 
     def test_stopped_before_the_package_had_its_name(self):
         (self.output / "2026110101-download").mkdir(parents=True)

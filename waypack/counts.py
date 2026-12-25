@@ -1,0 +1,139 @@
+"""How much of everything is in a package, to notice when a whole kind of things got lost.
+
+It is compared with two other things:
+- with the extract. That also works for a region that is built for the first time, but only for common things.
+- with an earlier build of the region that was good, in regions/<id>/counts.json. Each build writes such a file.
+"""
+
+import json
+import re
+import subprocess
+from collections import Counter
+
+ENOUGH = 0.7  # of what the extract has. Some of it is outside of the region, twice there, or not good enough.
+FEWER, LARGER = 0.8, 1.2  # than in the earlier build
+FEW = 10  # so many can always be missing
+
+# Tags that are common everywhere, and the types that they have in the tiles of the last level
+IN_THE_TILES = {
+    ("highway=motorway",): "highway_(land|city)",
+    ("highway=trunk",): "street_n_lanes",
+    ("highway=primary",): "street_4_(land|city)",
+    ("highway=secondary",): "street_3_(land|city)",
+    ("highway=tertiary",): "street_2_(land|city)",
+    ("highway=residential", "highway=unclassified"): "street_1_(land|city)",
+    ("highway=service",): "street_service|street_parking_lane|poly_service",
+    ("highway=motorway_link", "highway=trunk_link", "highway=primary_link"): "ramp",
+    ("highway=pedestrian",): "street_pedestrian|poly_pedestrian",
+    ("highway=footway",): "footway.*",
+    ("highway=cycleway",): "cycleway",
+    ("highway=track",): "track_.*",
+    ("highway=bus_stop",): "poi_bus_stop",
+    ("railway=rail",): "rail",
+    ("waterway=river",): "water_river",
+    ("waterway=stream",): "water_stream",
+    ("building",): "poly_building",
+    ("natural=water",): "poly_water",
+    ("natural=wood", "landuse=forest"): "poly_wood",
+    ("landuse=farmland",): "poly_farm",
+    ("landuse=residential",): "poly_town",
+    ("place=village", "place=town", "place=city"): "town_label.*",
+    ("amenity=parking",): "poi_car_parking",
+    ("addr:housenumber",): "house_number",
+}
+# The same for the points of interest of the index
+IN_THE_INDEX = ("amenity=pub", "amenity=school", "amenity=place_of_worship", "amenity=fuel", "amenity=parking",
+                "shop=supermarket", "tourism=hotel")  # fmt: skip
+TABLES = ("area", "place", "street", "street_way", "house", "house_cell", "postcode", "poi", "detail", "name")
+
+
+class TileCounts:
+    """Features by (type, level): all of them, and the ones with a name"""
+
+    def __init__(self):
+        self.all, self.named = Counter(), Counter()
+
+    def add(self, level, feature):
+        key = feature.tags["type"], level
+        self.all[key] += 1
+        self.named[key] += feature.tags.get("name") is not None
+
+    def of(self, table, types, level):
+        return sum(count for (kind, at), count in table.items() if at == level and re.fullmatch(types, kind))
+
+
+def of_index(db):
+    return {table: db.execute(f"select count(*) from {table}").fetchone()[0] for table in TABLES}
+
+
+def of_extract(extract):
+    """How often each tag of the lists above is there, and the different postcodes"""
+    tags = {tag for entry in IN_THE_TILES for tag in entry} | set(IN_THE_INDEX) | {"opening_hours"}
+    command = ["osmium", "tags-count", "--no-progress", extract, *sorted(tags), "addr:postcode=*"]
+    ret, postcodes = Counter(), set()
+    for line in subprocess.run(command, stdout=subprocess.PIPE, encoding="utf-8", check=True).stdout.splitlines():
+        count, *tag = [part.strip('"') for part in line.split("\t")]
+        if tag[0] == "addr:postcode":
+            postcodes.add(tag[1].replace(" ", "").upper())
+        else:
+            ret["=".join(tag)] = int(count)
+    return ret, postcodes
+
+
+def compare_with_extract(tiles, db, houses, extract, last_level, postcode):
+    """Returns what is missing, and how many things were compared"""
+    found, postcodes = of_extract(extract)
+    kinds = Counter()
+    for tag, count in db.execute("select tag, count(*) from poi join kind on kind.id = poi.kind group by tag"):
+        kinds[tag] += count
+    pairs = [(" and ".join(tags) + " in the tiles", tiles.of(tiles.all, types, last_level), sum(found[t] for t in tags))
+             for tags, types in IN_THE_TILES.items()]  # fmt: skip
+    pairs += [(f"{tag} in the index", kinds[tag], found[tag]) for tag in IN_THE_INDEX]
+    pairs += [
+        ("house numbers in the index", houses, found["addr:housenumber"]),
+        ("postcodes in the index", db.execute("select count(*) from postcode").fetchone()[0],
+         sum(re.fullmatch(postcode, code) is not None for code in postcodes)),
+        # half of the opening hours are on things without a name, or outside
+        ("opening hours in the index", db.execute(
+            "select count(*) from detail join meta on meta.key = 'detail.' || detail.key where meta.value = ?",
+            ("opening_hours",)).fetchone()[0], found["opening_hours"]),
+        # the index knows which ways have a name
+        ("streets with a name in the tiles", tiles.of(tiles.named, "highway_.*|street_.*", last_level),
+         db.execute("select count(*) from street_way").fetchone()[0]),
+    ]  # fmt: skip
+    wrong = [f"{name}: {count} of {expected}" for name, count, expected in pairs if count < ENOUGH * expected - FEW]
+    return wrong, len(pairs)
+
+
+def write(path, tiles, index, sizes):
+    """A line for each type: {level: [count, with a name]}"""
+    types = {}
+    for (kind, level), count in sorted(tiles.all.items()):
+        types.setdefault(kind, {})[str(level)] = [count, tiles.named[kind, level]]
+    lines = ",\n".join(f"  {json.dumps(kind)}: {json.dumps(levels)}" for kind, levels in types.items())
+    text = f'{{\n "download_bytes": {json.dumps(sizes)},\n "index": {json.dumps(index)},\n "tiles": {{\n{lines}\n }}\n}}\n'
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def compare_with_earlier(now, earlier):
+    """Both are what write() has written. Returns what is wrong, and how many numbers were compared."""
+    wrong, total = [], 0
+
+    def compare(name, count, before):
+        nonlocal total
+        total += 1
+        if count < FEWER * before - FEW:
+            wrong.append(f"{name}: {count} instead of {before}")
+
+    for table, before in earlier["index"].items():
+        compare(f"{table} in the index", now["index"].get(table, 0), before)
+    for kind, levels in earlier["tiles"].items():
+        for level, (before, named) in levels.items():
+            count = now["tiles"].get(kind, {}).get(level, (0, 0))
+            compare(f"{kind} at level {level}", count[0], before)
+            compare(f"names of {kind} at level {level}", count[1], named)
+    for part, before in earlier["download_bytes"].items():
+        total += 1
+        if now["download_bytes"][part] > LARGER * before:
+            wrong.append(f"the download of {part} has {now['download_bytes'][part]} bytes, before it had {before}")
+    return wrong, total

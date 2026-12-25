@@ -47,6 +47,42 @@
     ["Inbhir Nis", 57.478, -4.225],
     ["Glaschu", 55.861, -4.25]
   ],
+  "counties": [
+    ["Peterculter", "Aberdeen City"],
+    ["Peterhead", "Aberdeenshire"],
+    ["Arbroath", "Angus"],
+    ["Oban", "Argyll and Bute"],
+    ["Alloa", "Clackmannanshire"],
+    ["Annan", "Dumfries and Galloway"],
+    ["Stranraer", "Dumfries and Galloway"],
+    ["Broughty Ferry", "Dundee City"],
+    ["Kilmarnock", "East Ayrshire"],
+    ["Kirkintilloch", "East Dunbartonshire"],
+    ["Haddington", "East Lothian"],
+    ["Barrhead", "East Renfrewshire"],
+    ["Leith", "City of Edinburgh"],
+    ["Grangemouth", "Falkirk"],
+    ["Kirkcaldy", "Fife"],
+    ["Govan", "Glasgow City"],
+    ["Ullapool", "Highland"],
+    ["Greenock", "Inverclyde"],
+    ["Dalkeith", "Midlothian"],
+    ["Elgin", "Moray"],
+    ["Stornoway", "Na h-Eileanan Siar"],
+    ["Irvine", "North Ayrshire"],
+    ["Motherwell", "North Lanarkshire"],
+    ["Kirkwall", "Orkney Islands"],
+    ["Pitlochry", "Perth and Kinross"],
+    ["Paisley", "Renfrewshire"],
+    ["Hawick", "Scottish Borders"],
+    ["Peebles", "Scottish Borders"],
+    ["Lerwick", "Shetland Islands"],
+    ["Ayr", "South Ayrshire"],
+    ["Hamilton", "South Lanarkshire"],
+    ["Callander", "Stirling"],
+    ["Dumbarton", "West Dunbartonshire"],
+    ["Livingston", "West Lothian"]
+  ],
   "addresses": [
     ["1", "Princes Street", "Edinburgh", 55.9528, -3.1895],
     ["21", "George IV Bridge", "Edinburgh", 55.9476, -3.1916],
@@ -67,7 +103,10 @@
     ["Kyle of Lochalsh - Portree", 57.281, -5.714, 57.413, -6.196, 54],
     ["Stornoway - Tarbert (Harris)", 58.209, -6.387, 57.898, -6.807, 59],
     ["Kirkwall - Stromness", 58.981, -2.96, 58.964, -3.298, 24],
-    ["Lerwick - Sumburgh Airport", 60.155, -1.145, 59.881, -1.294, 40]
+    ["Lerwick - Sumburgh Airport", 60.155, -1.145, 59.881, -1.294, 40],
+    ["Ullapool - Stornoway, with a ferry", 57.895, -5.16, 58.209, -6.387, 84],
+    ["Oban - Craignure, with a ferry", 56.415, -5.471, 56.47, -5.7, 18],
+    ["Ardrossan - Brodick, with a ferry", 55.643, -4.81, 55.578, -5.14, 21]
   ],
   "sea": [
     ["Firth of Forth", 56.07, -3.0, 6],
@@ -102,5 +141,10 @@
     ["Unst", 60.75, -0.88, 10],
     ["Loch Shin", 58.09, -4.55, 6],
     ["Isle of May", 56.186, -2.557, 10]
+  ],
+  "lakes": [
+    ["Loch Ness", 57.3, -4.45, 8],
+    ["Loch Lomond", 56.1, -4.6, 8],
+    ["Loch Tay", 56.51, -4.15, 8]
   ]
 }

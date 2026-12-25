@@ -6,6 +6,7 @@
     <output>/<region>/<build>-car/          the package as Navit opens it
     <output>/<region>/<build>-download/     the same for a server, compressed
     <output>/<region>/<build>-report.json   time, memory and disk space of each step
+    <output>/<region>/<build>-counts.json   how much of everything is in it, for comparing the next build with it
     <output>/<region>/<build>-work/         only while it is running, and afterwards if something went wrong
 
 The first two only get their names after all checks. Each step is a program of its own, so its memory is free again
@@ -156,8 +157,8 @@ def make(region, extract, osm_time, build, folder, arguments):
     :param build: its number
     :param folder: of all builds of the region
     """
-    package, downloads, work, report = (
-        folder / f"{build}-{name}" for name in (VARIANT, "download", "work", "report.json")
+    package, downloads, work, report, counts = (
+        folder / f"{build}-{name}" for name in (VARIANT, "download", "work", "report.json", "counts.json")
     )
     if package.exists():
         raise SystemExit(f"{package} is there already. A finished build is never changed, --number makes another one.")
@@ -184,13 +185,14 @@ def make(region, extract, osm_time, build, folder, arguments):
     steps.run("routing", region.id, build, osm_time[:10], extract, work, parts["routing"])
     steps.run("manifest", region.id, build, osm_time, device, load)
     steps.run("check_package", device, load)
-    steps.run("check_content", region.id, extract, device, load)
+    steps.run("check_content", region.id, extract, device, load, work / "counts.json")
 
     manifest = json.loads((device / MANIFEST).read_bytes())
     for part in manifest["parts"]:
         steps.report[part["part"] + "_bytes"] = {form: part[form]["size"] for form in ("installed", "download")}
     text = json.dumps({"build": build, "inputs": inputs, "steps": steps.report}, indent=2)
     report.write_text(text + "\n", encoding="utf-8")
+    (work / "counts.json").rename(counts)
     # the package is the last one, because it says that everything is finished
     load.rename(downloads)
     device.rename(package)

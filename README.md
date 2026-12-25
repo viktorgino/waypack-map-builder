@@ -31,6 +31,7 @@ The first run also makes the container image, and loads the [water polygons](htt
 | `out/gb-wls/<build>-car/` | The map, ready to be opened |
 | `out/gb-wls/<build>-download/` | The same for a server, compressed |
 | `out/gb-wls/<build>-report.json` | Time, memory and disk space of each step |
+| `out/gb-wls/<build>-counts.json` | How many things of each kind are in the map, see [Regions](#regions) |
 | `out/gb-wls/<build>-work/` | Only if something went wrong, for looking at it. The next run deletes it |
 
 The build is the date of the data and two more digits. **A folder that ends with `-car` was checked completely.** If a check fails there is none, and the messages say why. A finished build is never changed; `--number 2` makes another one from the same data. Only one build of a region can run at a time.
@@ -72,7 +73,8 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
    podman run --rm --volume "$PWD/regions:/opt/waypack/regions" --volume "$PWD/relation.osm:/relation.osm:ro" \
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
-3. **What is known about it,** `regions/<id>/checks.json`: towns, addresses, lengths of routes, and points in the sea and on land. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program.
+3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program.
+4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
 
 ## How it works
 
@@ -87,7 +89,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
 | `check_package` | Checks the files like an app has to do before it opens them |
-| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns and routes, the sea, the size |
+| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties and routes, the sea, how much there is of everything, the size |
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it.
 
