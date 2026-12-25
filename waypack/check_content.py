@@ -482,13 +482,32 @@ def check_routes(checks, path, region, known):
         nodes = sum((place["nodes"] or [] for place in answer), []) if isinstance(answer, list) else []
         for node in nodes:
             land = node["administrative"]
-            if (land["iso_3166-1"] not in region.countries or land["time_zone_name"] not in region.timezones
+            if (land["iso_3166-1"] not in region.countries or land["time_zone_name"] not in region.routing_timezones
                     or node["drive_on_right"] != (region.drives_on == "right")):  # fmt: skip
                 wrong.append(f"{name}: {land}, drive on right: {node['drive_on_right']}")
                 break
         if not nodes:
             wrong.append(f"{name}: no junctions")
     checks.result("roads know the side to drive on and their time zone", wrong, len(junctions))
+
+
+def check_limits(checks, path, known):
+    """Speed limits are in miles per hour or in kilometres per hour, and some roads have none, not an unknown one"""
+    points = known.get("limits", ())  # [name, latitude, longitude, limit as in OpenStreetMap]
+    if not points:
+        return
+    locations = [{"lat": lat, "lon": lng} for _, lat, lng, _ in points]
+    [answer] = ask_valhalla(path, [{"action": "locate", "costing": "auto", "verbose": True, "locations": locations}])
+    if not isinstance(answer, list):
+        raise SystemExit(f"Valhalla can't find the roads with known speed limits: {answer['error']}")
+    wrong = []
+    for (name, _, _, limit), place in zip(points, answer):
+        number, *unit = limit.split()
+        expected = "unlimited" if limit == "none" else round(int(number) * (1.609344 if unit == ["mph"] else 1))
+        found = {edge["edge_info"]["speed_limit"] for edge in place["edges"] or ()}
+        if found != {expected}:
+            wrong.append(f"{name}: {found or 'no road'} instead of {expected}")
+    checks.result("roads have the right speed limit", wrong, len(points))
 
 
 def check_sizes(checks, downloads, extract, known):
@@ -499,7 +518,7 @@ def check_sizes(checks, downloads, extract, known):
     limits["1.15 times the extract"] = 1.15 * extract.stat().st_size / 1e6
     # the first one counts, both are shown
     for name, limit in limits.items():
-        print(f"       the download has {load:.0f} MB, {name} are {limit:.0f} MB")
+        print(f"       the download has {load:.1f} MB, {name} are {limit:.1f} MB")
     name, limit = next(iter(limits.items()))
     checks.result("the download isn't too large", [f"more than {name}"] if load > limit else [], 1)
 
@@ -528,6 +547,7 @@ def main(region_id, extract, package, downloads, result):
     check_counts(checks, search, found, region, extract, downloads, Path(result))
     check_sea(checks, archive, known)
     check_routes(checks, package / PARTS["routing"], region, known)
+    check_limits(checks, package / PARTS["routing"], known)
     check_sizes(checks, downloads, extract, known)
     if checks.failed:
         raise SystemExit("These checks have failed: " + "; ".join(checks.failed))

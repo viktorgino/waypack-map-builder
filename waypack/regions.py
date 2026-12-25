@@ -14,7 +14,6 @@ FOLDER = Path(__file__).resolve().parent.parent / "regions"
 class Region:
     id: str
     name: dict  # by language
-    parent: str
     countries: list  # ISO 3166-1 alpha-2, the main one first
     languages: list  # BCP 47, the main one first
     timezones: list  # names of the IANA, the most common one first
@@ -25,6 +24,8 @@ class Region:
     country_names: dict
     drives_on: str
     postcode: str  # what a postcode of the main country looks like, a regular expression
+    routing_timezones: list  # the same as timezones, but with the names that Valhalla knows
+    parent: str | None = None  # the group above it in the list, if there is one
 
     @property
     def shown_names(self):
@@ -57,6 +58,9 @@ def find(region_id):
                 country_names={code: data["countries"][code]["name"] for code in entry["countries"]},
                 drives_on=countries[0]["drives_on"],
                 postcode=countries[0]["postcode"],
+                # The IANA has only one entry for zones with the same time since 1970, the other names are links to it.
+                # Valhalla stops with an error for some of them.
+                routing_timezones=[data["timezone_links"].get(name, name) for name in entry["timezones"]],
             )
     known = ", ".join(entry["id"] for entry in data["regions"])
     raise SystemExit(f"'{region_id}' isn't in regions/regions.json. Known regions: {known}")

@@ -142,7 +142,7 @@ class RoutingTar(unittest.TestCase):
 class Data(unittest.TestCase):
     def test_regions(self):
         list_of_all = json.loads((regions.FOLDER / "regions.json").read_text(encoding="utf-8"))
-        groups = {group["id"] for group in list_of_all["groups"]}
+        groups = {group["id"] for group in list_of_all["groups"]} | {None}
         for entry in list_of_all["regions"]:
             region = regions.find(entry["id"])
             with self.subTest(region.id):

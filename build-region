@@ -45,8 +45,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-engine=$(command -v podman || command -v docker) || { echo "Podman or Docker is needed" >&2; exit 1; }
-"$engine" build --quiet --tag waypack-map-builder "$(dirname "$(realpath "$0")")"
+engine=$("$(dirname "$(realpath "$0")")/make-image")
 
 # With Podman the root of the container is the user who has started it. Docker has to be told who should own the files.
 case $engine in

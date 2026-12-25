@@ -1,0 +1,37 @@
+#!/bin/sh
+# Shows whether a change works: runs the tests of the programs and builds the Isle of Man with all checks.
+#
+#   ./test-region [<output folder>]
+#
+# The data is always the same, so the map is the same as well if nothing has changed. The map of an earlier run in the
+# output folder is replaced. Without a folder it is "out" in this repository.
+set -eu
+here=$(dirname "$(realpath "$0")")
+output=${1:-$here/out}
+
+# Geofabrik deletes the files of single days after a while, but it keeps the ones of the 1st of January.
+extract=isle-of-man-260101.osm.pbf
+checksum=be51895f2fc20bae126140a366106ced595ddd052d8f063bf04de2be0a20a323
+build=2026010101
+# the date of the data, so that the manifest is always the same, too
+export SOURCE_DATE_EPOCH=1767302490
+
+mkdir -p "$here/cache"
+if [ ! -f "$here/cache/$extract" ]; then
+    echo "Loading $extract"
+    curl --fail --silent --show-error --location --retry 5 --output "$here/cache/$extract.part" \
+        "https://download.geofabrik.de/europe/$extract"
+    mv "$here/cache/$extract.part" "$here/cache/$extract"
+fi
+echo "$checksum  $here/cache/$extract" | sha256sum --check --quiet ||
+    { echo "$here/cache/$extract is damaged, delete it and try again" >&2; exit 1; }
+
+engine=$("$here/make-image")
+"$engine" run --rm --network none --entrypoint python3 waypack-map-builder \
+    -m unittest discover --start-directory /opt/waypack/tests --buffer
+
+for name in car download work report.json counts.json; do
+    rm -rf "$output/im/$build-$name"
+done
+# The sea around the island, cut out of the water polygons of the whole world by waypack/water_part.py
+"$here/build-region" im "$here/cache/$extract" "$output" --water "$here/tests/isle-of-man/water-polygons.zip"

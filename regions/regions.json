@@ -1,6 +1,10 @@
 {
   "countries": {
-    "GB": {"name": "United Kingdom", "drives_on": "left", "postcode": "[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}"}
+    "GB": {"name": "United Kingdom", "drives_on": "left", "postcode": "[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}"},
+    "IM": {"name": "Isle of Man", "drives_on": "left", "postcode": "IM[0-9]{1,2} ?[0-9][A-Z]{2}"}
+  },
+  "timezone_links": {
+    "Europe/Isle_of_Man": "Europe/London"
   },
   "groups": [
     {"id": "gb", "name": {"en": "United Kingdom", "cy": "Y Deyrnas Unedig", "gd": "An Rìoghachd Aonaichte"}}
@@ -40,6 +44,17 @@
       "extract": "https://download.geofabrik.de/europe/united-kingdom/england/england-latest.osm.pbf",
       "outline_relation": 58447,
       "routing_group": 3,
+      "junction": "Junction"
+    },
+    {
+      "id": "im",
+      "name": {"en": "Isle of Man", "gv": "Ellan Vannin", "cy": "Ynys Manaw", "gd": "Eilean Mhanainn", "de": "Insel Man"},
+      "countries": ["IM"],
+      "languages": ["en", "gv"],
+      "timezones": ["Europe/Isle_of_Man"],
+      "extract": "https://download.geofabrik.de/europe/isle-of-man-latest.osm.pbf",
+      "outline_relation": 62269,
+      "routing_group": 4,
       "junction": "Junction"
     }
   ]

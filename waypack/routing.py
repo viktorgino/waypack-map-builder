@@ -78,7 +78,7 @@ def make_timezones(region, path):
     db.execute("create table tz_world(TZID text)")
     db.execute("select AddGeometryColumn('tz_world', 'geom', 4326, 'MULTIPOLYGON', 2)")
     box = f"MULTIPOLYGON((({west} {south},{east} {south},{east} {north},{west} {north},{west} {south})))"
-    db.execute("insert into tz_world values(?, GeomFromText(?, 4326))", (region.timezones[0], box))
+    db.execute("insert into tz_world values(?, GeomFromText(?, 4326))", (region.routing_timezones[0], box))
     db.execute("select CreateSpatialIndex('tz_world', 'geom')")
     db.commit()
     db.close()

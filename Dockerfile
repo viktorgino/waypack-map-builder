@@ -1,8 +1,8 @@
-# The programs that make a Waypack, with fixed versions. The same image is for developers and later for CI.
-#
-#   podman build -t waypack-map-builder .        (or docker build)
+# The programs that make a Waypack, with fixed versions. The same image is for developers and for the builds on GitHub.
+# The script make-image builds it.
 #
 # All packages of Debian come from the archive of one day, so the image is the same whenever it is built.
+ARG PROGRAMS=programs
 FROM docker.io/library/debian:trixie-20261218-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS base
 RUN rm -f /etc/apt/sources.list.d/* && printf '%s\n' \
     'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261220T000000Z trixie main' \
@@ -38,10 +38,13 @@ RUN apt-get update && apt-get install -y ca-certificates curl liblua5.1-0 libsql
     libsqlite3-mod-spatialite zstd \
  && rm -rf /var/lib/apt/lists/*
 
-FROM tools
+FROM tools AS programs
 COPY --from=tilemaker /build/tilemaker /usr/local/bin/tilemaker
 COPY --from=tilemaker /src/LICENCE.txt /usr/share/doc/tilemaker/copyright
 COPY --from=valhalla /opt/valhalla /opt/valhalla
+
+# The files of this repository. make-image says where the finished programs are, otherwise they come from above.
+FROM ${PROGRAMS}
 COPY . /opt/waypack
 # files of the tool and of the caller only, whatever the current folder is
 ENV PYTHONSAFEPATH=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/waypack

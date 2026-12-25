@@ -1,0 +1,19 @@
+#!/bin/sh
+# Makes the image of the container with all programs, if it isn't there or something has changed. Prints the name of the
+# program that runs it, podman or docker.
+#
+#   ./make-image
+#
+# It has two parts. The programs of other projects take about 15 minutes, so they have an image of their own, which only
+# depends on the file Dockerfile. The files of this repository are copied into it, so a build isn't disturbed if somebody
+# changes them while it is running.
+set -eu
+cd "$(dirname "$(realpath "$0")")"
+
+engine=$(command -v podman || command -v docker) || { echo "Podman or Docker is needed" >&2; exit 1; }
+programs=localhost/waypack-programs:$(sha256sum Dockerfile | cut -c 1-16)
+if ! "$engine" image inspect "$programs" > /dev/null 2>&1; then
+    "$engine" build --target programs --tag "$programs" . >&2
+fi
+"$engine" build --quiet --build-arg PROGRAMS="$programs" --tag waypack-map-builder . >&2
+echo "$engine"

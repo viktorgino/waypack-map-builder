@@ -5,3 +5,4 @@ __pycache__/
 *.pmtiles
 *.sqlite
 *.zip
+!/tests/isle-of-man/water-polygons.zip

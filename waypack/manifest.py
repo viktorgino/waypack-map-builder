@@ -78,7 +78,7 @@ def main(region_id, build, osm_time, folder, downloads):
         "version": VERSION,
         "region": region.id,
         "name": region.name,
-        "parent": region.parent,
+        **({"parent": region.parent} if region.parent else {}),
         "build": int(build),
         "osm_time": osm_time,
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(created)),

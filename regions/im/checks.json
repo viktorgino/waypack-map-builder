@@ -1,0 +1,93 @@
+{
+  "sources": [
+    "Towns, land and lakes: Wikipedia, and the points in the sea were chosen beside them.",
+    "Manx names and the sheading of each town, here in 'counties': Wikipedia.",
+    "Addresses: the government's register of pharmacies (Ramsey, Castletown), Manx Radio (Peel), a shop (Douglas).",
+    "Routes from Douglas, Ramsey and Peel: miles that the government pays for journeys, hr.gov.im, 'Mileage allowances'.",
+    "Routes between corners of the TT course: their official distances from the start, Wikipedia.",
+    "Douglas - Ramsey is from the first build, because the government counts the coast road. 20.5 km of it are the TT course.",
+    "Limits: Wikipedia. There is none outside of towns and villages, and mostly 30 mph in them.",
+    "The point at the Sloc and the ones on the A1 and A4 were chosen on the map."
+  ],
+  "towns": [
+    ["Douglas", 54.15, -4.4775],
+    ["Onchan", 54.175, -4.455],
+    ["Ramsey", 54.321, -4.384],
+    ["Peel", 54.221, -4.691],
+    ["Port Erin", 54.086, -4.756],
+    ["Castletown", 54.074, -4.654],
+    ["Port Saint Mary", 54.075, -4.739],
+    ["Ballasalla", 54.097, -4.631],
+    ["Laxey", 54.228, -4.402],
+    ["Kirk Michael", 54.285, -4.588],
+    ["Foxdale", 54.169, -4.639],
+    ["Union Mills", 54.168, -4.521],
+    ["Crosby", 54.183, -4.567],
+    ["Ballaugh", 54.311, -4.544],
+    ["Andreas", 54.367, -4.444],
+    ["Bride", 54.382, -4.389],
+    ["Colby", 54.098, -4.703],
+    ["Doolish", 54.15, -4.4775],
+    ["Rhumsaa", 54.321, -4.384],
+    ["Purt ny h-Inshey", 54.221, -4.691],
+    ["Balley Chashtal", 54.074, -4.654]
+  ],
+  "counties": [
+    ["Castletown", "Rushen"],
+    ["Union Mills", "Middle"],
+    ["Peel", "Glenfaba"],
+    ["Andreas", "Ayre"],
+    ["Ballaugh", "Michael"],
+    ["Laxey", "Garff"]
+  ],
+  "addresses": [
+    ["17", "Parliament Street", "Ramsey", 54.321, -4.384],
+    ["20", "Malew Street", "Castletown", 54.074, -4.654],
+    ["27", "Michael Street", "Peel", 54.2215, -4.694],
+    ["67", "Strand Street", "Douglas", 54.15, -4.4775]
+  ],
+  "routes": [
+    ["Ramsey Hairpin - Governor's Bridge", 54.3136, -4.3836, 54.1719, -4.4683, 20.5],
+    ["Quarterbridge - Ballacraine", 54.1558, -4.5017, 54.2028, -4.6261, 10.3],
+    ["Ballacraine - Ballaugh Bridge", 54.2028, -4.6261, 54.3094, -4.5411, 15.4],
+    ["Douglas - Peel", 54.15, -4.4775, 54.221, -4.691, 17.7],
+    ["Douglas - Castletown", 54.15, -4.4775, 54.074, -4.654, 16.1],
+    ["Douglas - Port Erin", 54.15, -4.4775, 54.086, -4.756, 22.5],
+    ["Douglas - Ramsey", 54.15, -4.4775, 54.321, -4.384, 24.5],
+    ["Ramsey - Peel", 54.321, -4.384, 54.221, -4.691, 25.7],
+    ["Ramsey - Bride", 54.321, -4.384, 54.382, -4.389, 8],
+    ["Peel - Castletown", 54.221, -4.691, 54.074, -4.654, 19.3],
+    ["Peel - Port Erin", 54.221, -4.691, 54.086, -4.756, 22.5]
+  ],
+  "limits": [
+    ["Union Mills", 54.168, -4.521, "30 mph"],
+    ["A1 near Greeba", 54.1898, -4.5805, "none"],
+    ["A4 on the west coast", 54.2557, -4.6253, "none"],
+    ["A36 over the Sloc", 54.1263, -4.7291, "none"]
+  ],
+  "sea": [
+    ["Douglas Bay", 54.155, -4.455, 10],
+    ["Ramsey Bay", 54.335, -4.35, 8],
+    ["Peel Bay", 54.235, -4.7, 10],
+    ["Castletown Bay", 54.06, -4.65, 10],
+    ["Calf Sound", 54.0608, -4.7989, 14],
+    ["North of the Point of Ayre", 54.45, -4.4, 6],
+    ["Irish Sea in the east", 54.1, -4.2, 6],
+    ["Irish Sea in the west", 54.2, -5.0, 6]
+  ],
+  "land": [
+    ["Snaefell", 54.2633, -4.4616, 6],
+    ["South Barrule", 54.149, -4.67, 6],
+    ["Airport", 54.0833, -4.6233, 10],
+    ["Calf of Man", 54.0528, -4.8203, 10],
+    ["Langness", 54.0625, -4.6208, 12],
+    ["St Michael's Isle", 54.0739, -4.6075, 12],
+    ["Peel Castle", 54.2264, -4.6992, 12],
+    ["Lighthouse at the Point of Ayre", 54.4157, -4.3681, 12],
+    ["Lighthouse at Maughold Head", 54.2957, -4.3094, 10]
+  ],
+  "lakes": [
+    ["Sulby Reservoir", 54.2675, -4.5005, 10],
+    ["West Baldwin Reservoir", 54.2194, -4.5167, 10]
+  ]
+}
