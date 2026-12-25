@@ -1,0 +1,162 @@
+"""Makes the Waypack of a region from an extract of OpenStreetMap: tiles, search index, routes and manifest.
+
+    python3 -m waypack.build <region id> <extract.osm.pbf> <output folder> [--water <file>] [--number <1-99>]
+                             [--threads <number>] [--keep]
+
+    <output>/<region>/<build>-car/          the package as Navit opens it
+    <output>/<region>/<build>-download/     the same for a server, compressed
+    <output>/<region>/<build>-report.json   time, memory and disk space of each step
+    <output>/<region>/<build>-work/         only while it is running, and afterwards if something went wrong
+
+The first two only get their names after all checks. Each step is a program of its own, so its memory is free again
+afterwards, and it can be tried alone. This file only knows their order.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from waypack import regions
+from waypack.package import MANIFEST, PARTS, VARIANT, sha256
+
+WATER = "https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip"
+
+
+def size_of(folder):
+    ret = 0
+    for path, _, names in os.walk(folder):
+        for name in names:
+            try:
+                # what it needs on the disk, some files have holes
+                ret += os.stat(os.path.join(path, name)).st_blocks * 512
+            except FileNotFoundError:
+                pass  # deleted a moment ago
+    return ret
+
+
+class Steps:
+    """Runs the programs one after the other and writes down what they need"""
+
+    def __init__(self, work):
+        self.report = {}
+        self._work = work
+        self._space = 0
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def _watch(self):
+        while True:
+            self._space = max(self._space, size_of(self._work))
+            time.sleep(2)
+
+    def run(self, name, *arguments):
+        print(f"\n== {name}", flush=True)
+        self._space, start = 0, time.monotonic()
+        environment = os.environ | {"PYTHONHASHSEED": "0"}  # the same order of sets in each build
+        command = [sys.executable, "-m", f"waypack.{name}", *map(str, arguments)]
+        process = subprocess.Popen(command, env=environment)
+        _, status, usage = os.wait4(process.pid, 0)
+        process.returncode = os.waitstatus_to_exitcode(status)
+        needed = {
+            "seconds": round(time.monotonic() - start, 1),
+            "cpu_seconds": round(usage.ru_utime + usage.ru_stime, 1),
+            "largest_program_mb": round(usage.ru_maxrss * 1024 / 1e6),
+            "work_folder_mb": round(max(self._space, size_of(self._work)) / 1e6),
+        }
+        self.report[name] = needed
+        print(", ".join(f"{key} {value}" for key, value in needed.items()), flush=True)
+        if process.returncode != 0:
+            raise SystemExit(f"\n{name} failed. There is no package. What was made so far is in {self._work}")
+
+
+def time_of(extract):
+    """The time of the data. It names the build, so nobody has to think of a number."""
+    command = ["osmium", "fileinfo", "-g", "header.option.osmosis_replication_timestamp", extract]
+    ret = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", ret):
+        raise SystemExit(f"{extract} doesn't say from which time its data is")
+    return ret
+
+
+def get_water(path):
+    """The water polygons are the same for all regions, so they are only loaded once"""
+    if path.is_file():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Loading {WATER}", flush=True)
+    part = path.with_name(path.name + ".part")
+    options = ["--fail", "--location", "--retry", "20", "--retry-all-errors", "--continue-at", "-", "--silent",
+               "--show-error"]  # fmt: skip
+    subprocess.run(["curl", *options, "--output", part, WATER], check=True)
+    part.rename(path)
+
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(prog="build-region", description="Makes the Waypack of a region")
+    parser.add_argument("region", help="its id in regions/regions.json, for example gb-wls")
+    parser.add_argument("extract", type=Path, help="data of OpenStreetMap, .osm.pbf")
+    parser.add_argument("output", type=Path, help="folder for all packages")
+    parser.add_argument("--water", type=Path, help="water-polygons-split-4326.zip, loaded if it is missing")
+    parser.add_argument("--number", type=int, default=1, help="for another build of the same data, from 1 on")
+    parser.add_argument("--threads", type=int, default=os.cpu_count(), help="more of them need more memory")
+    parser.add_argument("--keep", action="store_true", help="don't delete the work folder")
+    return parser.parse_args()
+
+
+def main():
+    arguments = parse_arguments()
+    region, extract = regions.find(arguments.region), arguments.extract.resolve()
+    if not extract.is_file():
+        raise SystemExit(f"{extract} doesn't exist")
+    if not 1 <= arguments.number <= 99:
+        raise SystemExit("The number of a build is between 1 and 99")
+    osm_time = time_of(extract)
+    build = f"{osm_time[:10].replace('-', '')}{arguments.number:02}"
+    folder = arguments.output.resolve() / region.id
+    package, downloads, work, report = (
+        folder / f"{build}-{name}" for name in (VARIANT, "download", "work", "report.json")
+    )
+    if package.exists() or downloads.exists():
+        raise SystemExit(f"{package} is there already. A finished build is never changed, --number makes another one.")
+    water = arguments.water or arguments.output / "cache" / "water-polygons-split-4326.zip"
+    get_water(water)
+    # from a build that has failed
+    shutil.rmtree(work, ignore_errors=True)
+    device, load = work / "package", work / "download"
+    for path in (device, load):
+        path.mkdir(parents=True)
+    print(f"{region.name['en']}, build {build}, data of {osm_time}", flush=True)
+
+    steps, threads = Steps(work), arguments.threads
+    parts = {part: device / name for part, name in PARTS.items()}
+    steps.run("extract", extract, work / "objects.pickle")
+    steps.run("index", region.id, build, work / "objects.pickle", parts["search"])
+    (work / "objects.pickle").unlink()
+    steps.run("sea", region.id, water, work / "sea.geojson")
+    steps.run("tiles", region.id, extract, work / "sea.geojson", work, parts["tiles"], threads)
+    steps.run("routing", region.id, build, osm_time[:10], extract, work, parts["routing"], threads)
+    steps.run("manifest", region.id, build, osm_time, device, load)
+    steps.run("check_package", device, load)
+    steps.run("check_content", region.id, extract, device, load)
+
+    manifest = json.loads((device / MANIFEST).read_bytes())
+    for part in manifest["parts"]:
+        steps.report[part["part"] + "_bytes"] = {form: part[form]["size"] for form in ("installed", "download")}
+    inputs = {path.name: sha256(path) for path in (extract, water)}
+    text = json.dumps({"build": build, "threads": threads, "inputs": inputs, "steps": steps.report}, indent=2)
+    report.write_text(text + "\n", encoding="utf-8")
+    load.rename(downloads)
+    device.rename(package)
+    if not arguments.keep:
+        shutil.rmtree(work)
+    print(f"\nFinished: {package}")
+
+
+if __name__ == "__main__":
+    main()
