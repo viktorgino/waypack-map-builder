@@ -1,6 +1,8 @@
-.git
+# Only what the builder needs. Extracts and finished maps can be anywhere in this folder.
+*
+!waypack
+!profile
+!regions
+!tests
+!LICENSE
 **/__pycache__
-out
-cache
-*.osm.pbf
-*.zip

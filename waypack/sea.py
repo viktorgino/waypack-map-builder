@@ -84,9 +84,12 @@ def main(region_id, archive, result, result_in_pieces):
     outline = shapely.buffer(regions.find(region_id).outline(), OVERLAP, join_style="mitre")
     shapely.prepare(outline)
     pieces = []
-    for polygon in read_polygons(archive, outline.bounds):
-        if shapely.intersects(outline, polygon):
-            pieces += shapely.get_parts(shapely.intersection(shapely.make_valid(polygon), outline)).tolist()
+    try:
+        for polygon in read_polygons(archive, outline.bounds):
+            if shapely.intersects(outline, polygon):
+                pieces += shapely.get_parts(shapely.intersection(shapely.make_valid(polygon), outline)).tolist()
+    except zipfile.BadZipFile as error:
+        raise SystemExit(f"{archive} is damaged and has to be loaded again: {error}")
     pieces = [piece for piece in pieces if piece.geom_type == "Polygon" and not piece.is_empty]
     # The pieces overlap a bit. As one area it can be simplified for the lower levels without gaps between them.
     whole = shapely.normalize(shapely.union_all(pieces)) if pieces else shapely.MultiPolygon()

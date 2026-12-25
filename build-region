@@ -1,21 +1,49 @@
 #!/bin/sh
 # Makes the Waypack of a region in a container, so nothing has to be installed except Podman or Docker.
 #
-#   ./build-region <region id> <extract.osm.pbf> <output folder> [options of waypack/build.py]
+#   ./build-region <region id> <extract.osm.pbf> <output folder> [--water <file>] [--number <1-99>] [--keep]
+#
+#   --water   water-polygons-split-4326.zip, if it is there already
+#   --number  for another build of the same data, from 1 on
+#   --keep    doesn't delete the work folder
 #
 # The first run also makes the image. After that the network is only needed for the water polygons, 0.9 GB, which are
 # kept in <output folder>/cache.
 set -eu
 
-if [ $# -lt 3 ]; then
+usage() {
     sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2
     exit 2
-fi
+}
+
+# The whole path of a file, which has to exist
+file() {
+    [ -f "$1" ] || { echo "$1 doesn't exist" >&2; exit 1; }
+    realpath "$1"
+}
+
+[ $# -ge 3 ] || usage
 region=$1
-extract=$(realpath "$2")
+extract=$(file "$2")
 mkdir -p "$3"
 output=$(realpath "$3")
 shift 3
+
+# The rest of the options, with the whole path of the file for --water
+water=
+number=1
+keep=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --water) [ $# -ge 2 ] || usage; water=$(file "$2"); shift ;;
+        --water=*) water=$(file "${1#*=}") ;;
+        --number) [ $# -ge 2 ] || usage; number=$2; shift ;;
+        --number=*) number=${1#*=} ;;
+        --keep) keep=--keep ;;
+        *) usage ;;
+    esac
+    shift
+done
 
 engine=$(command -v podman || command -v docker) || { echo "Podman or Docker is needed" >&2; exit 1; }
 "$engine" build --quiet --tag waypack-map-builder "$(dirname "$(realpath "$0")")"
@@ -25,7 +53,8 @@ case $engine in
     *docker) user="--user $(id -u):$(id -g)" ;;
     *) user= ;;
 esac
+# Everything has the same path in the container as outside, so that the messages are right
 # shellcheck disable=SC2086
 exec "$engine" run --rm $user ${SOURCE_DATE_EPOCH:+--env SOURCE_DATE_EPOCH} \
-    --volume "$(dirname "$extract"):/extract:ro" --volume "$output:/output" \
-    waypack-map-builder "$region" "/extract/$(basename "$extract")" /output "$@"
+    --volume "$output:$output" --volume "$extract:$extract:ro" ${water:+--volume "$water:$water:ro"} \
+    waypack-map-builder "$region" "$extract" "$output" --number "$number" $keep ${water:+--water "$water"}

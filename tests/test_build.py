@@ -1,0 +1,127 @@
+"""The order of a build and its folders, with steps that only write small files"""
+
+import contextlib
+import io
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from waypack import build
+
+
+class Steps:
+    """Instead of the real ones"""
+
+    fails = None
+
+    def __init__(self, work):
+        self.report = {}
+
+    def run(self, name, *arguments):
+        self.report[name] = {}
+        if name == self.fails:
+            raise SystemExit(f"{name} failed")
+        if name == "extract":
+            arguments[1].write_text("objects")
+        elif name == "manifest":
+            (arguments[3] / "manifest.json").write_text('{"parts": []}')
+
+
+class Folders(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.extract, self.water = self.folder / "data.osm.pbf", self.folder / "water.zip"
+        self.extract.write_text("data")
+        self.water.write_text("water")
+        self.output = self.folder / "out" / "gb-wls"
+
+    def build(self, steps=Steps):
+        command = ["build-region", "gb-wls", str(self.extract), str(self.folder / "out"), "--water", str(self.water)]
+        text = io.StringIO()
+        with (mock.patch.object(build, "Steps", steps), mock.patch.object(sys, "argv", command),
+              mock.patch.object(build, "time_of", lambda _: "2026-11-01T21:21:36Z"),
+              contextlib.redirect_stdout(text)):  # fmt: skip
+            build.main()
+        return text.getvalue()
+
+    def names(self):
+        return sorted(path.name.removeprefix("2026110101-") for path in self.output.iterdir() if path.name != ".lock")
+
+    def test_finished_build(self):
+        self.assertIn(f"Finished: {self.output}", self.build())
+        self.assertEqual(["car", "download", "report.json"], self.names())
+        with self.assertRaisesRegex(SystemExit, "is there already"):
+            self.build()
+
+    def test_failed_check(self):
+        with self.assertRaisesRegex(SystemExit, "check_content failed"):
+            self.build(type("Fails", (Steps,), {"fails": "check_content"}))
+        self.assertEqual(["work"], self.names())
+        self.build()
+        self.assertEqual(["car", "download", "report.json"], self.names())
+
+    def test_stopped_before_the_package_had_its_name(self):
+        (self.output / "2026110101-download").mkdir(parents=True)
+        (self.output / "2026110101-download" / "old").touch()
+        self.build()
+        self.assertIn("car", self.names())
+        self.assertFalse((self.output / "2026110101-download" / "old").exists())
+
+    def test_two_at_once(self):
+        with build.lock(self.output / ".lock"):
+            with self.assertRaisesRegex(SystemExit, "Another build"):
+                self.build()
+        self.build()
+
+    def test_missing_water(self):
+        self.water.unlink()
+        with self.assertRaisesRegex(SystemExit, "water.zip doesn't exist"):
+            self.build()
+
+    def test_signal(self):
+        """The programs of a step are stopped as well"""
+        program = """if True:
+            import signal, sys, waypack.build as build
+            from pathlib import Path
+            signal.signal(signal.SIGTERM, build.stop)
+            sys.executable = "sh"
+            steps = build.Steps(Path(sys.argv[1]))
+            real = build.subprocess.Popen
+            build.subprocess.Popen = lambda command, **more: real(["sh", "-c", "sleep 61.5 & wait"], **more)
+            print("ready", flush=True)
+            steps.run("extract")
+        """
+        process = subprocess.Popen([sys.executable, "-c", program, self.folder], stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True)  # fmt: skip
+        process.stdout.readline()
+        time.sleep(1)
+        process.send_signal(signal.SIGTERM)
+        # without the group of the step this would wait for the end of "sleep", which has the same output
+        _, errors = process.communicate(timeout=20)
+        self.assertIn("Stopped by signal 15", errors)
+        self.assertEqual(1, process.returncode)
+
+
+class Water(unittest.TestCase):
+    def test_old_part_of_another_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, path = Path(folder) / "server.zip", Path(folder) / "cache" / "water.zip"
+            with zipfile.ZipFile(source, "w") as file:
+                file.writestr("water", bytes(range(256)) * 100)
+            path.parent.mkdir()
+            Path(f"{path}.part").write_bytes(bytes(1000))
+            with mock.patch.object(build, "WATER", source.as_uri()), contextlib.redirect_stdout(io.StringIO()):
+                build.get_water(path)
+            self.assertEqual(source.read_bytes(), path.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

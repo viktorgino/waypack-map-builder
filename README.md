@@ -9,7 +9,7 @@ Makes Waypack maps from OpenStreetMap data. A Waypack has everything a navigatio
 | `routing.tar` | Calculating routes | Valhalla tiles |
 | `search.sqlite` | Finding addresses and places | SQLite |
 
-For copying, all of them can be put into a single file that ends with `.waypack`.
+For copying, all of them can be put into a single file that ends with `.waypack`. This builder doesn't make such a file yet.
 
 ## Making a map
 
@@ -33,7 +33,9 @@ The first run also makes the container image, and loads the [water polygons](htt
 | `out/gb-wls/<build>-report.json` | Time, memory and disk space of each step |
 | `out/gb-wls/<build>-work/` | Only if something went wrong, for looking at it. The next run deletes it |
 
-The build is the date of the data and two more digits. **A folder that ends with `-car` was checked completely.** If a check fails there is none, and the messages say why. A finished build is never changed; `--number 2` makes another one from the same data.
+The build is the date of the data and two more digits. **A folder that ends with `-car` was checked completely.** If a check fails there is none, and the messages say why. A finished build is never changed; `--number 2` makes another one from the same data. Only one build of a region can run at a time.
+
+If the water polygons are there already, `--water <file>` uses them instead of loading them. When this repository has changed, the next run makes a new image and the old one stays on the disk; `podman image prune` deletes the ones that nobody uses.
 
 The map only works with a version of Navit that knows the format `waypack`.
 
@@ -66,7 +68,9 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 2. **Its outline,** `regions/<id>/outline.geojson`, made from the border relation:
    ```sh
    curl https://api.openstreetmap.org/api/0.6/relation/58437/full > relation.osm
-   python3 -m waypack.outline gb-wls relation.osm
+   podman build --tag waypack-map-builder .
+   podman run --rm --volume "$PWD/regions:/opt/waypack/regions" --volume "$PWD/relation.osm:/relation.osm:ro" \
+       --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
 3. **What is known about it,** `regions/<id>/checks.json`: towns, addresses, lengths of routes, and points in the sea and on land. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program.
 

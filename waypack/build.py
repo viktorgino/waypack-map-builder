@@ -15,14 +15,17 @@ Tilemaker and Valhalla only get one thread. With more of them two builds from th
 """
 
 import argparse
+import fcntl
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 from waypack import regions
@@ -62,8 +65,14 @@ class Steps:
         self._space, start = 0, time.monotonic()
         environment = os.environ | {"PYTHONHASHSEED": "0"}  # the same order of sets in each build
         command = [sys.executable, "-m", f"waypack.{name}", *map(str, arguments)]
-        process = subprocess.Popen(command, env=environment)
-        _, status, usage = os.wait4(process.pid, 0)
+        # with a group of its own, so that the programs that it starts can be stopped as well
+        process = subprocess.Popen(command, env=environment, start_new_session=True)
+        try:
+            _, status, usage = os.wait4(process.pid, 0)
+        except BaseException:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            raise
         process.returncode = os.waitstatus_to_exitcode(status)
         needed = {
             "seconds": round(time.monotonic() - start, 1),
@@ -86,17 +95,45 @@ def time_of(extract):
     return ret
 
 
+def lock(path, wait=False):
+    """Holds a file until this program ends, or stops with a message if another build has it"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    file = open(path, "w")
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+    except BlockingIOError:
+        file.close()
+        raise SystemExit(f"Another build of this region is running in {path.parent}")
+    return file
+
+
+def is_complete(archive):
+    try:
+        with zipfile.ZipFile(archive) as files:
+            return files.testzip() is None
+    except zipfile.BadZipFile:
+        return False
+
+
 def get_water(path):
     """The water polygons are the same for all regions, so they are only loaded once"""
-    if path.is_file():
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Loading {WATER}", flush=True)
-    part = path.with_name(path.name + ".part")
-    options = ["--fail", "--location", "--retry", "20", "--retry-all-errors", "--continue-at", "-", "--silent",
-               "--show-error"]  # fmt: skip
-    subprocess.run(["curl", *options, "--output", part, WATER], check=True)
-    part.rename(path)
+    with lock(path.with_name(".lock"), wait=True):
+        if path.is_file():
+            return
+        print(f"Loading {WATER}", flush=True)
+        part = path.with_name(path.name + ".part")
+        options = ["--fail", "--location", "--retry", "20", "--retry-all-errors", "--continue-at", "-", "--silent",
+                   "--show-error"]  # fmt: skip
+        # There is a new file each day. If an old download goes on with the new file, the result is damaged, and then
+        # it is loaded from the start.
+        for _ in range(2):
+            subprocess.run(["curl", *options, "--output", part, WATER], check=True)
+            if is_complete(part):
+                part.rename(path)
+                return
+            print("The download is damaged", flush=True)
+            part.unlink()
+        raise SystemExit(f"{WATER} can't be loaded")
 
 
 def parse_arguments():
@@ -104,35 +141,37 @@ def parse_arguments():
     parser.add_argument("region", help="its id in regions/regions.json, for example gb-wls")
     parser.add_argument("extract", type=Path, help="data of OpenStreetMap, .osm.pbf")
     parser.add_argument("output", type=Path, help="folder for all packages")
-    parser.add_argument("--water", type=Path, help="water-polygons-split-4326.zip, loaded if it is missing")
+    parser.add_argument("--water", type=Path, help="water-polygons-split-4326.zip, if it is there already")
     parser.add_argument("--number", type=int, default=1, help="for another build of the same data, from 1 on")
     parser.add_argument("--keep", action="store_true", help="don't delete the work folder")
     return parser.parse_args()
 
 
-def main():
-    arguments = parse_arguments()
-    region, extract = regions.find(arguments.region), arguments.extract.resolve()
-    if not extract.is_file():
-        raise SystemExit(f"{extract} doesn't exist")
-    if not 1 <= arguments.number <= 99:
-        raise SystemExit("The number of a build is between 1 and 99")
-    osm_time = time_of(extract)
-    build = f"{osm_time[:10].replace('-', '')}{arguments.number:02}"
-    folder = arguments.output.resolve() / region.id
+def stop(number, _):
+    raise SystemExit(f"Stopped by signal {number}")
+
+
+def make(region, extract, osm_time, build, folder, arguments):
+    """
+    :param build: its number
+    :param folder: of all builds of the region
+    """
     package, downloads, work, report = (
         folder / f"{build}-{name}" for name in (VARIANT, "download", "work", "report.json")
     )
-    if package.exists() or downloads.exists():
+    if package.exists():
         raise SystemExit(f"{package} is there already. A finished build is never changed, --number makes another one.")
-    water = arguments.water or arguments.output / "cache" / "water-polygons-split-4326.zip"
-    get_water(water)
-    # from a build that has failed
-    shutil.rmtree(work, ignore_errors=True)
+    water = arguments.water or arguments.output.resolve() / "cache" / "water-polygons-split-4326.zip"
+    if not arguments.water:
+        get_water(water)
+    # from a build that has failed, or that was stopped before its package had its name
+    for path in (work, downloads):
+        shutil.rmtree(path, ignore_errors=True)
     device, load = work / "package", work / "download"
     for path in (device, load):
         path.mkdir(parents=True)
     print(f"{region.name['en']}, build {build}, data of {osm_time}", flush=True)
+    inputs = {path.name: sha256(path) for path in (extract, water)}
 
     steps = Steps(work)
     parts = {part: device / name for part, name in PARTS.items()}
@@ -150,14 +189,34 @@ def main():
     manifest = json.loads((device / MANIFEST).read_bytes())
     for part in manifest["parts"]:
         steps.report[part["part"] + "_bytes"] = {form: part[form]["size"] for form in ("installed", "download")}
-    inputs = {path.name: sha256(path) for path in (extract, water)}
     text = json.dumps({"build": build, "inputs": inputs, "steps": steps.report}, indent=2)
     report.write_text(text + "\n", encoding="utf-8")
+    # the package is the last one, because it says that everything is finished
     load.rename(downloads)
     device.rename(package)
     if not arguments.keep:
         shutil.rmtree(work)
     print(f"\nFinished: {package}")
+
+
+def main():
+    # the first program of a container only gets the signals that it asks for
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, stop)
+    arguments = parse_arguments()
+    region, extract = regions.find(arguments.region), arguments.extract.resolve()
+    if arguments.water and not arguments.water.is_file():
+        raise SystemExit(f"{arguments.water} doesn't exist")
+    if not extract.is_file():
+        raise SystemExit(f"{extract} doesn't exist")
+    if not 1 <= arguments.number <= 99:
+        raise SystemExit("The number of a build is between 1 and 99")
+    osm_time = time_of(extract)
+    build = f"{osm_time[:10].replace('-', '')}{arguments.number:02}"
+    folder = arguments.output.resolve() / region.id
+    # two builds at once would write into the same files
+    with lock(folder / ".lock"):
+        make(region, extract, osm_time, build, folder, arguments)
 
 
 if __name__ == "__main__":
