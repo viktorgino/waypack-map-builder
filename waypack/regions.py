@@ -1,0 +1,61 @@
+"""The list of regions in regions/regions.json, and what each region has in its own folder"""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import shapely
+import shapely.geometry
+
+FOLDER = Path(__file__).resolve().parent.parent / "regions"
+
+
+@dataclass(frozen=True)
+class Region:
+    id: str
+    name: dict  # by language
+    parent: str
+    countries: list  # ISO 3166-1 alpha-2, the main one first
+    languages: list  # BCP 47, the main one first
+    timezones: list  # names of the IANA, the most common one first
+    extract: str  # where to get the newest data
+    outline_relation: int  # the relation of OpenStreetMap that outline.geojson was made of
+    junction: str  # the word for a numbered exit of a motorway in the main language
+    country_names: dict
+    drives_on: str
+    postcode: str  # what a postcode of the main country looks like, a regular expression
+
+    @property
+    def shown_names(self):
+        """The tags with the names that somebody in the region uses, after `name`"""
+        return [f"name:{language}" for language in dict.fromkeys([*self.languages, "en"])]
+
+    @property
+    def folder(self):
+        return FOLDER / self.id
+
+    def outline(self):
+        """Where the map is complete, in degrees, as the manifest has it. It is made by outline.py."""
+        with open(self.folder / "outline.geojson", encoding="utf-8") as file:
+            return shapely.geometry.shape(json.load(file))
+
+    def checks(self):
+        """Known towns, addresses and routes, and the sizes to compare with"""
+        with open(self.folder / "checks.json", encoding="utf-8") as file:
+            return json.load(file)
+
+
+def find(region_id):
+    with open(FOLDER / "regions.json", encoding="utf-8") as file:
+        data = json.load(file)
+    for entry in data["regions"]:
+        if entry["id"] == region_id:
+            countries = [data["countries"][code] for code in entry["countries"]]
+            return Region(
+                **entry,
+                country_names={code: data["countries"][code]["name"] for code in entry["countries"]},
+                drives_on=countries[0]["drives_on"],
+                postcode=countries[0]["postcode"],
+            )
+    known = ", ".join(entry["id"] for entry in data["regions"])
+    raise SystemExit(f"'{region_id}' isn't in regions/regions.json. Known regions: {known}")

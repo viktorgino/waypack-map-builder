@@ -1,0 +1,43 @@
+{
+  "countries": {
+    "GB": {"name": "United Kingdom", "drives_on": "left", "postcode": "[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}"}
+  },
+  "groups": [
+    {"id": "gb", "name": {"en": "United Kingdom", "cy": "Y Deyrnas Unedig", "gd": "An Rìoghachd Aonaichte"}}
+  ],
+  "regions": [
+    {
+      "id": "gb-wls",
+      "name": {"en": "Wales", "cy": "Cymru", "de": "Wales"},
+      "parent": "gb",
+      "countries": ["GB"],
+      "languages": ["en", "cy"],
+      "timezones": ["Europe/London"],
+      "extract": "https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf",
+      "outline_relation": 58437,
+      "junction": "Junction"
+    },
+    {
+      "id": "gb-sct",
+      "name": {"en": "Scotland", "gd": "Alba", "cy": "Yr Alban", "de": "Schottland"},
+      "parent": "gb",
+      "countries": ["GB"],
+      "languages": ["en", "gd"],
+      "timezones": ["Europe/London"],
+      "extract": "https://download.geofabrik.de/europe/united-kingdom/scotland-latest.osm.pbf",
+      "outline_relation": 58446,
+      "junction": "Junction"
+    },
+    {
+      "id": "gb-eng",
+      "name": {"en": "England", "cy": "Lloegr", "gd": "Sasainn", "de": "England"},
+      "parent": "gb",
+      "countries": ["GB"],
+      "languages": ["en"],
+      "timezones": ["Europe/London"],
+      "extract": "https://download.geofabrik.de/europe/united-kingdom/england-latest.osm.pbf",
+      "outline_relation": 58447,
+      "junction": "Junction"
+    }
+  ]
+}
