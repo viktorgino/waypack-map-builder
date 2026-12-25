@@ -93,10 +93,12 @@ def compare_with_extract(tiles, db, houses, extract, last_level, postcode):
         ("house numbers in the index", houses, found["addr:housenumber"]),
         ("postcodes in the index", db.execute("select count(*) from postcode").fetchone()[0],
          sum(re.fullmatch(postcode, code) is not None for code in postcodes)),
-        # half of the opening hours are on things without a name, or outside
         ("opening hours in the index", db.execute(
             "select count(*) from detail join meta on meta.key = 'detail.' || detail.key where meta.value = ?",
             ("opening_hours",)).fetchone()[0], found["opening_hours"]),
+        # nearly all of these have a name, and there are other streets with one
+        ("ways of streets in the index", db.execute("select count(*) from street_way").fetchone()[0],
+         found["highway=residential"]),
         # the index knows which ways have a name
         ("streets with a name in the tiles", tiles.of(tiles.named, "highway_.*|street_.*", last_level),
          db.execute("select count(*) from street_way").fetchone()[0]),

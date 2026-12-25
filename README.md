@@ -47,7 +47,7 @@ Measured in a virtual machine with 3 processor cores and 6 GB of memory, on a la
 | | Wales | Scotland | England, only estimated |
 | --- | --- | --- | --- |
 | Data | 150 MB | 332 MB | 1,730 MB |
-| Time | 12 to 16 minutes | 32 to 39 minutes | 3 to 4 hours |
+| Time | 12 to 18 minutes | 32 to 52 minutes | 3 to 5 hours |
 | Memory of the largest program | 2.3 GB | 3.3 GB | 14 GB |
 | Disk space while it works | 0.9 GB | 2.1 GB | 11 GB |
 | The map on the device | 246 MB | 518 MB | 2.4 to 2.8 GB |
