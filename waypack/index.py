@@ -28,7 +28,7 @@ OUTSIDE = 100  # metres. The outlines of two regions don't fit exactly, so both 
 COUNTY_GAP, COUNTY_MISSING = 5000, 0.25
 SAME_PLACE = 5000  # metres between the area and the node of a place, if they have the same name
 SAME_POI = 500  # the same for a relation of a point of interest
-FAR_TOWN = 30000  # a town that an address names isn't farther away
+FAR_TOWN = 30000  # a town that an address names isn't farther away, and no street is listed for one that is
 FAR_STREET = 3000  # the same for a street
 NEAR_HOUSE = 20  # from a point of interest to a house number that tells its street
 NEAR_STREET = 100  # to the nearest street if there is none
@@ -40,6 +40,10 @@ PLACE_RANK = {"city": 8, "town": 6, "borough": 6, "village": 4, "suburb": 4, "qu
               "neighbourhood": 2}  # fmt: skip
 TOWNS = {"city", "town", "borough"}
 DISTRICTS = {"suburb", "quarter", "neighbourhood"}
+# How far away the town of a district can be, as a part of the size of the town: 22 km for a city, 10 km for a town
+TOWN_REACH = 2.5
+# In the country a district is a part of a village instead. A town within its own size is always better.
+VILLAGE_DISADVANTAGE = 1
 
 STREET_RANK = {"motorway": 9, "trunk": 8, "primary": 7, "secondary": 6, "tertiary": 5, "residential": 4,
                "unclassified": 4, "living_street": 4}  # fmt: skip
@@ -191,10 +195,10 @@ class Places:
         for i, row in enumerate(rows):
             row["id"] = i + 1
         self._prepare_nearest()
-        towns = [row for row in rows if row["place"] in TOWNS]
         for row in rows:
-            row["town"] = self._town_of(row, towns, outline) if row["place"] in DISTRICTS else None
+            row["town"] = None
             row["area"] = areas.at(row["position"])
+        self._find_towns(outline)
         self._by_name = defaultdict(list)
         for row in rows:
             for key in ["name", "alt_name", *region.shown_names]:
@@ -202,17 +206,30 @@ class Places:
                     self._by_name[normalised(row["names"][key])].append(row)
         self._shown_names = ["name", *region.shown_names]
 
-    @staticmethod
-    def _town_of(district, towns, outline):
-        """The town that a district belongs to, or None if it may be one of the region next to this one"""
-        size = lambda town: PLACE_SIZE[town["place"]]  # noqa: E731
-        best = min(((metres(district["position"], t["position"]) / size(t), t["id"]) for t in towns), default=None)
-        if best is None:
-            return None
-        # A city could be right behind the border. If it were nearer than the best town here, only a district close to
-        # its town is sure.
-        behind = outline.distance_to_border(district["position"]) / PLACE_SIZE["city"]
-        return best[1] if best[0] <= max(behind, 0.75) else None
+    def _find_towns(self, outline):
+        """The town or village that each district belongs to, or None if nobody can say"""
+        towns = [row for row in self.rows if row["place"] in TOWNS or row["place"] == "village"]
+        districts = [row for row in self.rows if row["place"] in DISTRICTS]
+        if not towns or not districts:
+            return
+        positions = [row["position"] for row in districts]
+        reach = TOWN_REACH * max(PLACE_SIZE[kind] for kind in TOWNS)
+        found = shapely.STRtree(points_of([town["position"] for town in towns])).query(
+            points_of(positions), "dwithin", reach / scales_of(positions) * 1.01
+        )
+        best = {}
+        for i, j in zip(*found.tolist()):
+            town = towns[j]
+            parts = metres(positions[i], town["position"]) / PLACE_SIZE[town["place"]]
+            if town["place"] == "village":
+                parts += VILLAGE_DISADVANTAGE
+            best[i] = min(best.get(i, (TOWN_REACH, 0)), (parts, town["id"]))
+        for i, (parts, town) in best.items():
+            # A city could be right behind the border of the region. If it were nearer than the best town here, only a
+            # district close to its town is sure.
+            behind = outline.distance_to_border(positions[i]) / PLACE_SIZE["city"]
+            if town and parts <= max(behind, 0.75):
+                districts[i]["town"] = town
 
     # The nearest place is asked for each street. So the places are in squares of the projection, and the ones of nine
     # squares are kept together.
@@ -639,7 +656,8 @@ def write_streets(writer, streets, places):
         towns = {town for city in [None, *cities] for town in places.town_ids(row["place"], city, position)}
         refs = [ref for ref, _ in sorted(row["refs"].items(), key=lambda r: (-r[1], r[0]))[:3]]
         texts = writer.names(row["names"], number * 4 + 1, row["name"], refs)
-        writer.words(number * 4 + 1, texts + places.names(sorted(towns)) + cities, position, sorted(towns))
+        near = [town for town in sorted(towns) if metres(places.rows[town - 1]["position"], position) <= FAR_TOWN]
+        writer.words(number * 4 + 1, texts + places.names(sorted(towns)) + cities, position, near)
         writer.db.executemany("insert into street_way values(?,?)", [(way, number) for way in row["ways"]])
         if row["houses"]:
             houses = sorted(row["houses"], key=house_list.sort_key)
