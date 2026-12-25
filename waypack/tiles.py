@@ -24,6 +24,9 @@ PROFILE = Path(__file__).resolve().parent.parent / "profile"
 # Navit uses the next one for the levels between these. They have to be the same as in tiles.lua.
 LEVELS = [14, 12, 10, 8, 6, 4, 2, 0]
 LAYERS = ["area", "water", "building", "waterway", "line", "street", "place", "poi", "housenumber"]
+# Up to here the coast is simplified twice as much as other areas. The one of the Outer Hebrides with all of its lochs
+# had 35,000 points in a tile of level 10, and the format allows 32,768. The error is still at most half a pixel.
+SIMPLE_SEA = 10
 POINTS = {"place", "poi", "housenumber"}
 ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'
 
@@ -54,7 +57,10 @@ def configuration(region, sea, sea_in_pieces, bounds):
             if level >= PIECE_LEVEL
             else {"source": str(sea)}
         )
-        layers[f"sea{level}"] = layer("water", level) | source | {"write_to": "water", "source_columns": ["type"]}
+        entry = layer("water", level) | source | {"write_to": "water", "source_columns": ["type"]}
+        if level <= SIMPLE_SEA:
+            entry["simplify_level"] = round(entry["simplify_level"] * 2, 9)
+        layers[f"sea{level}"] = entry
     settings = {
         "minzoom": LEVELS[-1],
         "maxzoom": LEVELS[0],
