@@ -52,6 +52,8 @@ NUMBERED = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 NO_ADDRESS = {"motorway", "motorway_link", "trunk_link", "path", "cycleway", "bridleway", "track", "steps", "footway",
               "raceway", "construction", "proposed", "bus_stop", "platform", "corridor", "services", "rest_area",
               "busway"}  # fmt: skip
+# These roads aren't there, or not yet. The map and the routes don't have them.
+NO_ROAD = {"proposed", "planned", "abandoned", "disused", "razed", "no"}
 # The entrance is more often on the larger road than in the lane behind the house: metres that the others seem farther
 MINOR = {"service": 20, "pedestrian": 5, "residential": 10, "unclassified": 10, "living_street": 10}
 
@@ -299,6 +301,7 @@ class Streets:
         self.without_street = 0
         self._places = places
         self._lines = []  # for the nearest street: (street, whether it only has a number, class, line)
+        ways = [way for way in ways if way[3] not in NO_ROAD]
         inside = self._parts_inside(ways, outline)
         for (way, names, ref, highway, line, postcode), positions in zip(ways, inside):
             if not positions:

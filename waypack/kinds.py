@@ -12,7 +12,8 @@ RULES = Path(__file__).resolve().parent.parent / "profile" / "rules.txt"
 # The first key counts if an object has several of them
 KEYS = ("amenity", "shop", "tourism", "leisure", "office", "historic", "railway", "aeroway", "healthcare", "sport",
         "natural", "craft", "emergency")  # fmt: skip
-NOT_A_DESTINATION = {"natural=tree", "natural=water", "natural=wood"}
+# the name of a coastline is the one of its island, which is a place
+NOT_A_DESTINATION = {"natural=tree", "natural=water", "natural=wood", "natural=coastline"}
 RAILWAY = {"station", "halt", "tram_stop", "subway_entrance", "level_crossing", "signal_box", "museum"}
 # Tourist railways that run. All pieces with the same name become one row.
 RAILWAY_LINE = {"narrow_gauge", "funicular", "tram", "light_rail", "preserved"}
