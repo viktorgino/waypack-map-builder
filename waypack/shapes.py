@@ -108,7 +108,12 @@ class Relations:
                     return self._nodes[ref]
         if relation["type"] != "site":
             area = self.area(relation)
-            return None if area is None else inner_point(main_part(area))
+            if area is not None:
+                return inner_point(main_part(area))
+            ways = [self._ways.get(ref) for kind, ref, _ in relation["members"] if kind == "w"]
+            if not all(way and way[3] for way in ways):
+                return None  # the edge of the extract cuts it
+            # everything is there, but the lines aren't closed. It is a thing of the map all the same.
         points = [self._nodes[ref] for kind, ref, _ in relation["members"] if kind == "n" and ref in self._nodes]
         for kind, ref, _ in relation["members"]:
             way = self._ways.get(ref) if kind == "w" else None

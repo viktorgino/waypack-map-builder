@@ -57,6 +57,10 @@ def village():
     outer = data.way(square(50, 50, 4))
     inner = data.way(square(51, 51, 2))
     data.relation([("way", outer, "outer"), ("way", inner, "inner")], type="multipolygon", place="hamlet", name="Ring")
+    # the lines of this one aren't closed, and the next one has a line that isn't in the extract
+    line = data.way([(80, 80), (80, 82), (82, 82)])
+    data.relation([("way", line, "outer")], type="multipolygon", place="locality", name="Unfinished")
+    data.relation([("way", line, "outer"), ("way", 999, "outer")], type="multipolygon", place="locality", name="Cut")
     data.way([(-3, 0), (3, 0)], highway="residential", name="St David's Road")
     data.way([(3, 0), (6, 0)], highway="residential", name="St David's Road")
     data.way([(0, -5), (0, 5)], highway="primary", ref="A 3;B12")
@@ -104,7 +108,8 @@ class Index(unittest.TestCase):
 
     def test_places(self):
         self.assertEqual(
-            [("Testford", None, 5000), ("Hill", 1, None), ("Far Away", None, None), ("Ring", None, None)],
+            [("Testford", None, 5000), ("Hill", 1, None), ("Far Away", None, None), ("Ring", None, None),
+             ("Unfinished", None, None)],
             self.rows("select name, town, population from place order by id"))  # fmt: skip
         # a district has the names of its town as well, in all languages
         self.assertEqual([1, 2], self.find("rhyd prawf", 0))
