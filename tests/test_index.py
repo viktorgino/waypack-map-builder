@@ -50,13 +50,16 @@ def square(y, x, size):
 def village():
     data = Data()
     data.node(0, 0, place="town", name="Testford", name__cy="Rhyd y Prawf", population="5000")
-    data.node(12, 0, place="suburb", name="Hill")
+    hill = data.node(12, 0, place="suburb", name="Hill")
     data.node(300, 0, place="village", name="Far Away")  # 33 km
     data.node(5000, 0, place="village", name="Another country")
     # the name of the relation is on none of the nodes, and it has a hole in its middle
     outer = data.way(square(50, 50, 4))
     inner = data.way(square(51, 51, 2))
     data.relation([("way", outer, "outer"), ("way", inner, "inner")], type="multipolygon", place="hamlet", name="Ring")
+    # the same district again, only its names are new
+    names = {"name": "Hyll", "name__cy": "Bryn"}
+    data.relation([("node", hill, "label"), ("way", outer, "outer")], type="boundary", place="suburb", **names)
     # the lines of this one aren't closed, and the next one has a line that isn't in the extract
     line = data.way([(80, 80), (80, 82), (82, 82)])
     data.relation([("way", line, "outer")], type="multipolygon", place="locality", name="Unfinished")
@@ -114,6 +117,8 @@ class Index(unittest.TestCase):
         # a district has the names of its town as well, in all languages
         self.assertEqual([1, 2], self.find("rhyd prawf", 0))
         self.assertEqual([2], self.find("hill testford", 0))
+        self.assertEqual([2], self.find("hyll", 0))
+        self.assertEqual([2], self.find("bryn", 0))
         # the relation is found between its two lines, not in the hole
         [(lat, lng)] = self.rows("select lat, lng from place where name = 'Ring'")
         y, x = (lat / 1e6 - LAT) / STEP, (lng / 1e6 - LNG) / STEP

@@ -565,21 +565,31 @@ class Writer:
         self.db.close()
 
 
+def add_names(names, others):
+    """The names that somebody has given to the same thing at another place. "Aird" and "Àird" are both found then."""
+    if "name" in names and others.get("name", names["name"]) != names["name"]:
+        names.setdefault("alt_name", others["name"])
+    for key, value in others.items():
+        names.setdefault(key, value)
+
+
 def add_relations(objects, shapes):
     """Adds the relations to the places and house numbers, and returns the ones that are points of interest"""
     pois = []
-    place_nodes = {place["osm"] for place in objects["places"] if place["kind"] == "n"}
+    place_nodes = {place["osm"]: place for place in objects["places"] if place["kind"] == "n"}
     for relation in objects["relations"].values():
         if not relation.keys() & {"place", "poi", "house"}:
             continue
         position = shapes.position(relation)
         if not position:
             continue  # the edge of the extract cuts it
-        if "place" in relation and not any(
-            kind == "n" and ref in place_nodes and role in ("label", "admin_centre")
-            for kind, ref, role in relation["members"]
-        ):
-            objects["places"].append(relation["place"] | {"position": position})
+        if "place" in relation:
+            labels = [ref for kind, ref, role in relation["members"] if kind == "n" and role in ("label", "admin_centre")]
+            node = next((place_nodes[ref] for ref in labels if ref in place_nodes), None)
+            if node:
+                add_names(node["names"], relation["names"])
+            else:
+                objects["places"].append(relation["place"] | {"position": position})
         if "poi" in relation:
             pois.append(relation["poi"] | {"position": position})
         if "house" in relation:
