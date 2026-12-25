@@ -32,6 +32,7 @@ FAR_TOWN = 30000  # a town that an address names isn't farther away, and no stre
 FAR_STREET = 3000  # the same for a street
 NEAR_HOUSE = 20  # from a point of interest to a house number that tells its street
 NEAR_STREET = 100  # to the nearest street if there is none
+NEAR_NUMBER = 50  # from a house number without a street to the street that it most likely belongs to
 
 # How large the surroundings of a place are, in metres. The nearest place is the one with the smallest part of it.
 PLACE_SIZE = {"city": 9000, "town": 4000, "borough": 4000, "suburb": 2000, "village": 1500, "quarter": 1200,
@@ -298,7 +299,8 @@ class Streets:
 
     def __init__(self, ways, houses, places, outline):
         self.rows, self._by_name = {}, defaultdict(list)
-        self.without_street = 0
+        # house numbers without a street in their address
+        self.with_nearest_street = self.known_already = self.without_street = 0
         self._places = places
         self._lines = []  # for the nearest street: (street, whether it only has a number, class, line)
         ways = [way for way in ways if way[3] not in NO_ROAD]
@@ -364,30 +366,48 @@ class Streets:
 
     def _add_houses(self, houses):
         self.house_points = []  # (position, street, osm)
+        rest = []
         for kind, osm, number, name, city, postcode, position in houses:
             if not number:
                 continue
+            house = number.strip(), position, (postcode or "").strip().upper()
             if not name:
-                self.without_street += 1
+                rest.append(house)
                 continue
             row = self.named(name, position)
             if row is None:
                 # a street that the map only knows from its addresses
                 row = self._row(name, self._places.nearest(position))
                 row["points"].append(position)
-            postcode = (postcode or "").strip().upper()
-            row["houses"].append((number.strip(), position, postcode))
+            row["houses"].append(house)
             self.house_points.append((position, row, osm * 4 + OSM[kind]))
             if city:
                 row["cities"].add(city.strip())
-            if postcode:
-                row["postcodes"][postcode] += 1
+            if house[2]:
+                row["postcodes"][house[2]] += 1
         # only now, so that the result doesn't depend on the order of the houses
         for row in self.rows.values():
             if not row["ways"]:
                 name = normalised(row["name"])
                 self._by_name[name].append(row)
                 self._points.pop(name, None)
+        self._add_houses_without_street(rest)
+
+    def _add_houses_without_street(self, houses):
+        """
+        They get the nearest street. That is a guess, so it only adds the number to the street, but no town, and the
+        streets of points of interest aren't guessed from it.
+        """
+        known = {(id(row), house[0]) for row in self.rows.values() for house in row["houses"]}
+        for house, row in zip(houses, self._nearest_ways([house[1] for house in houses], NEAR_NUMBER, named=True)):
+            if row is None:
+                self.without_street += 1
+            elif (id(row), house[0]) in known:
+                # the same house is there twice, or this one belongs to another street
+                self.known_already += 1
+            else:
+                row["houses"].append(house)
+                self.with_nearest_street += 1
 
     def _finish(self):
         self.rows = sorted(self.rows.values(), key=lambda r: (-r["rank"], -len(r["points"]), r["name"], r["place"]))
@@ -415,18 +435,30 @@ class Streets:
                 best[i] = distance, number, row
         for i, (_, _, row) in best.items():
             ret[i] = row
-        rest = numpy.array([i for i in range(len(positions)) if ret[i] is None], dtype=int)
-        if not len(rest) or not self._lines:
+        rest = [i for i in range(len(positions)) if ret[i] is None]
+        for i, row in zip(rest, self._nearest_ways([positions[i] for i in rest], NEAR_STREET)):
+            ret[i] = row
+        return ret
+
+    def _nearest_ways(self, positions, limit, named=False):
+        """
+        For each position the nearest street that can have addresses, where larger ones have an advantage
+
+        :param named: without the roads that only have a number
+        """
+        ret = [None] * len(positions)
+        ways = [way for way in self._lines if not (named and way[1])]
+        if not positions or not ways:
             return ret
-        lines = numpy.array([shapely.linestrings(line[3]) for line in self._lines])
-        tree = shapely.STRtree(lines)
-        a, b = tree.query(points[rest], "dwithin", NEAR_STREET / scales[rest])
-        distances = shapely.distance(points[rest[a]], lines[b]) * scales[rest[a]]
+        lines = numpy.array([shapely.linestrings(way[3]) for way in ways])
+        points, scales = points_of(positions), scales_of(positions)
+        a, b = shapely.STRtree(lines).query(points, "dwithin", limit / scales)
+        distances = shapely.distance(points[a], lines[b]) * scales[a]
         best = {}
-        for i, j, distance in zip(rest[a], b, distances):
-            row, only_number, highway, _ = self._lines[j]
+        for i, j, distance in zip(a, b, distances):
+            row, only_number, highway, _ = ways[j]
             # a street with a name is better than a number
-            key = only_number, distance + MINOR.get(highway, 0), row["id"]
+            key = only_number, distance + MINOR.get(highway, 0), row["name"], row["place"]
             if i not in best or key < best[i][0]:
                 best[i] = key, row
         for i, (_, row) in best.items():
@@ -654,6 +686,8 @@ def write_streets(writer, streets, places):
         number, position = row["id"], row["position"]
         postcodes = [code for code, _ in sorted(row["postcodes"].items(), key=lambda p: (-p[1], p[0]))]
         only = postcodes[0] if len(postcodes) == 1 else None
+        # the ones of the numbers whose street is only a guess
+        postcodes += sorted({house[2] for house in row["houses"]} - {"", *postcodes})
         writer.insert("street", number, row["name"], row["place"], only, *position)
         cities = sorted(row["cities"])
         towns = {town for city in [None, *cities] for town in places.town_ids(row["place"], city, position)}
@@ -728,7 +762,9 @@ def main(region_id, build, source, result):
     print(f"{len(places.rows)} places")
     streets = Streets(objects.pop("streets"), objects["houses"], places, outline)
     count = sum(len(row["houses"]) for row in streets.rows)
-    print(f"{len(streets.rows)} streets, {count} house numbers, {streets.without_street} numbers without a street")
+    print(f"{len(streets.rows)} streets, {count} house numbers")
+    print(f"house numbers without a street: {streets.with_nearest_street} have the nearest one now, "
+          f"{streets.known_already} are there already, {streets.without_street} have none near them")  # fmt: skip
     pois = PointsOfInterest(objects, relation_pois, places, outline, region)
     print(f"{len(pois.rows)} points of interest")
 

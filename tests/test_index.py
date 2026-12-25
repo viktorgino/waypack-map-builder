@@ -52,6 +52,15 @@ def village():
     data.node(0, 0, place="town", name="Testford", name__cy="Rhyd y Prawf", population="5000")
     hill = data.node(12, 0, place="suburb", name="Hill")
     data.node(300, 0, place="village", name="Far Away")  # 33 km
+    # in the country a district is a part of its village, and one that is far from everything has no town
+    data.node(312, 0, place="neighbourhood", name="Far Corner")
+    data.node(150, 0, place="neighbourhood", name="Nowhere")
+    # a county whose border isn't complete because the extract ends there, and its neighbour
+    corners = [(40, -20), (-20, -20), (-20, 20), (40, 20)]
+    lines = [data.way(corners[i : i + 2], boundary="administrative") for i in range(3)]
+    shire = {"boundary": "administrative", "admin_level": "6"}
+    data.relation([("way", line, "outer") for line in [*lines, 997]], type="boundary", name="Testshire", **shire)
+    data.relation([("way", line, "outer") for line in [lines[0], 997, 998]], type="boundary", name="Othershire", **shire)
     data.node(5000, 0, place="village", name="Another country")
     # the name of the relation is on none of the nodes, and it has a hole in its middle
     outer = data.way(square(50, 50, 4))
@@ -71,7 +80,12 @@ def village():
     data.way(square(1, 0.3, 0.1), building="yes", addr__housenumber="7", addr__street="St David's Road",
              addr__city="Testford", addr__postcode="LD1 1AA")  # fmt: skip
     data.node(2, 0.3, addr__housenumber="9a", addr__street="St David’s Road", addr__city="Testford")
-    data.node(2, 0.4, addr__housenumber="9")  # nobody knows the street
+    data.node(2, 0.4, addr__housenumber="11", addr__postcode="LD1 1AB")  # the street is only a guess
+    data.node(2, 0.5, addr__housenumber="7")  # it is there already
+    data.node(2, 9, addr__housenumber="13")  # no street near it
+    data.way([(-9, 0), (-9, 5)], highway="proposed", name="Test Bypass")
+    data.way(square(150, 3, 1), natural="coastline", name="Nowhere Island")
+    data.way([(700, 0), (700, 3)], highway="residential", name="Lonely Road")  # 78 km to the nearest place
     data.node(1, 0.4, amenity="cafe", name="Café Test", phone="1", opening_hours="24/7")
     data.node(1, 0.5, shop="vacant", name="Gone")
     data.node(-2, 0.3, amenity="parking", access="private")
@@ -111,8 +125,8 @@ class Index(unittest.TestCase):
 
     def test_places(self):
         self.assertEqual(
-            [("Testford", None, 5000), ("Hill", 1, None), ("Far Away", None, None), ("Ring", None, None),
-             ("Unfinished", None, None)],
+            [("Testford", None, 5000), ("Hill", 1, None), ("Far Away", None, None), ("Far Corner", 3, None),
+             ("Nowhere", None, None), ("Ring", None, None), ("Unfinished", None, None)],
             self.rows("select name, town, population from place order by id"))  # fmt: skip
         # a district has the names of its town as well, in all languages
         self.assertEqual([1, 2], self.find("rhyd prawf", 0))
@@ -124,10 +138,19 @@ class Index(unittest.TestCase):
         y, x = (lat / 1e6 - LAT) / STEP, (lng / 1e6 - LNG) / STEP
         self.assertTrue(50 <= y <= 54 and 50 <= x <= 54 and not (51 < y < 53 and 51 < x < 53), (y, x))
 
+    def test_areas(self):
+        self.assertEqual([("United Kingdom", None), ("Testshire", 1)], self.rows("select name, parent from area"))
+        self.assertEqual([("Testford",), ("Hill",)],
+                         self.rows("select name from place where area = 2 order by id"))  # fmt: skip
+
     def test_streets(self):
         names = [name for (name,) in self.rows("select name from street order by id")]
-        self.assertEqual({"M99", "A 3", "St David's Road", "Back Lane"}, set(names))
-        self.assertEqual(4, len(names))  # both parts of the road are one street
+        self.assertEqual({"M99", "A 3", "St David's Road", "Back Lane", "Lonely Road"}, set(names))
+        self.assertEqual(5, len(names))  # both parts of the road are one street
+        # the ones of a town: not the road that is too far away, although no other place is nearer
+        listed = [row for (row,) in self.rows("select rowid >> 2 from words where words match ?", '"\ue0011"')]
+        self.assertEqual(4, len(listed))
+        self.assertNotIn(self.find("lonely", 1)[0], listed)
         [street] = self.find("st davids road testford", 1)
         self.assertEqual([(2,)], self.rows("select count(*) from street_way where street = ?", street))
         self.assertEqual(1, len(self.find("a3", 1)))
@@ -138,8 +161,10 @@ class Index(unittest.TestCase):
             "select postcodes, list, lat, lng from house join street on street = id")  # fmt: skip
         houses = house_list.unpack(packed, (lat, lng), postcodes.split("|"))
         # both ways to write the name are the same street
-        self.assertEqual([("7", "LD1 1AA"), ("9a", "")], [(number, postcode) for number, _, postcode in houses])
-        self.assertEqual([("LD11AA", "LD1 1AA")], self.rows("select code, shown from postcode"))
+        # the last one has no street in its address
+        self.assertEqual([("7", "LD1 1AA"), ("9a", ""), ("11", "LD1 1AB")], [(n, code) for n, _, code in houses])
+        self.assertEqual([("LD1 1AA",)], self.rows("select postcode from street where postcode is not null"))
+        self.assertEqual([("LD1 1AA",), ("LD1 1AB",)], self.rows("select shown from postcode"))
 
     def test_points_of_interest(self):
         found = self.rows("select poi.name, kind.name, tag, street.name, house from poi join kind on kind.id = kind "
