@@ -45,7 +45,7 @@
     ["London - Reading", 51.507, -0.128, 51.455, -0.969, 65],
     ["Birmingham - Manchester", 52.48, -1.9, 53.48, -2.243, 139],
     ["Exeter - Penzance", 50.722, -3.53, 50.119, -5.537, 177],
-    ["Leeds - Sheffield", 53.8, -1.549, 53.381, -1.47, 55],
+    ["Leeds - Sheffield", 53.8, -1.549, 53.381, -1.47, 61],
     ["Liverpool - Manchester", 53.407, -2.99, 53.48, -2.243, 56]
   ],
   "sea": [
@@ -59,6 +59,6 @@
   ],
   "lakes": [
     ["Windermere", 54.36, -2.94, 8],
-    ["Rutland Water", 52.65, -0.65, 10]
+    ["Rutland Water", 52.646, -0.65, 10]
   ]
 }
