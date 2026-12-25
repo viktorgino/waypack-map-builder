@@ -44,8 +44,8 @@ Measured in a virtual machine with 3 processor cores and 6 GB of memory, on a la
 | | Wales | Scotland | England, only estimated |
 | --- | --- | --- | --- |
 | Data | 150 MB | 332 MB | 1,730 MB |
-| Time | 12 to 15 minutes | 27 minutes | 2.5 hours |
-| Memory of the largest program | 2.3 GB | 3.2 GB | 14 GB |
+| Time | 12 to 16 minutes | 32 to 39 minutes | 3 to 4 hours |
+| Memory of the largest program | 2.3 GB | 3.3 GB | 14 GB |
 | Disk space while it works | 0.9 GB | 2.1 GB | 11 GB |
 | The map on the device | 246 MB | 518 MB | 2.4 to 2.8 GB |
 | Its download | 161 MB | 356 MB | 1.6 to 1.9 GB |
@@ -87,7 +87,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it.
 
-**Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well.
+**Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well. Tilemaker and Valhalla only get one thread for this, with several the results were different.
 
 **Tests** of the programs, without a map:
 
