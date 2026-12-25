@@ -19,13 +19,12 @@ from waypack import regions
 
 VALHALLA = Path(os.environ.get("WAYPACK_VALHALLA", "/opt/valhalla"))
 VARIANT = {"car": 1}
-GROUP = 0  # of regions that are cut from one build. Until then each region has its own.
 TAR_BLOCK = 512
 
 
-def dataset(build, variant):
+def dataset(build, region, variant):
     """A number that no other routing data has, so that files of different builds can't be mixed by mistake"""
-    return int(build) * 10_000 + GROUP * 100 + VARIANT[variant]
+    return int(build) * 10_000 + region.routing_group * 100 + VARIANT[variant]
 
 
 def valhalla_program(*arguments, **options):
@@ -86,7 +85,7 @@ def make_timezones(region, path):
     db.close()
 
 
-def make_settings(work, build, variant):
+def make_settings(work, build, region, variant):
     settings = json.loads(valhalla_program("settings", stdout=subprocess.PIPE).stdout)
     tiles = settings["mjolnir"]
     for key in ("traffic_extract", "landmarks", "transit_dir", "transit_feeds_dir", "tile_extract"):
@@ -96,7 +95,7 @@ def make_settings(work, build, variant):
         "tile_dir": str(work / "valhalla"),
         "admin": str(work / "admins.sqlite"),
         "timezone": str(work / "timezones.sqlite"),
-        "dataset_id": dataset(build, variant),
+        "dataset_id": dataset(build, region, variant),
         "include_driving": True,
         "include_bicycle": variant == "all",
         "include_pedestrian": variant == "all",
@@ -140,7 +139,7 @@ def write_tar(folder, path):
 def main(region_id, build, date, extract, work, result, threads):
     region, work = regions.find(region_id), Path(work).resolve()
     (work / "valhalla").mkdir()
-    settings = make_settings(work, build, "car")
+    settings = make_settings(work, build, region, "car")
     make_admins(region, settings, work)
     make_timezones(region, work / "timezones.sqlite")
     program = VALHALLA / "valhalla/bin/valhalla_build_tiles"

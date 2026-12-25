@@ -18,8 +18,8 @@ You need Linux with Podman or Docker, and the data of the region from [Geofabrik
 ```sh
 git clone <address of this repository> waypack-map-builder
 cd waypack-map-builder
-curl -LO https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf
-curl -L https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf.md5    # compare it:
+curl -LO https://download.geofabrik.de/europe/united-kingdom/wales/wales-latest.osm.pbf
+curl -L https://download.geofabrik.de/europe/united-kingdom/wales/wales-latest.osm.pbf.md5    # compare it:
 md5sum wales-latest.osm.pbf
 ./build-region gb-wls wales-latest.osm.pbf out
 ```
@@ -45,7 +45,7 @@ NUMBERS
 
 `regions/regions.json` has the list, at the moment Wales (`gb-wls`), Scotland (`gb-sct`) and England (`gb-eng`). A new one needs:
 
-1. **An entry in the list:** names, countries, languages (the main one first), time zones, where the extract comes from, and the number of its border relation in OpenStreetMap. A new country also says on which side its people drive and what its postcodes look like. A region with several countries or time zones isn't possible yet, the build says so.
+1. **An entry in the list:** names, countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive and what its postcodes look like. A region with several countries or time zones isn't possible yet, the build says so.
 2. **Its outline,** `regions/<id>/outline.geojson`, made from the border relation:
    ```sh
    curl https://api.openstreetmap.org/api/0.6/relation/58437/full > relation.osm

@@ -20,6 +20,7 @@ class Region:
     timezones: list  # names of the IANA, the most common one first
     extract: str  # where to get the newest data
     outline_relation: int  # the relation of OpenStreetMap that outline.geojson was made of
+    routing_group: int  # 1 to 99, its own for each region, until several are cut from one build of routing data
     junction: str  # the word for a numbered exit of a motorway in the main language
     country_names: dict
     drives_on: str

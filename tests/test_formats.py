@@ -157,6 +157,13 @@ class Data(unittest.TestCase):
                 for name, lat, lng in known["towns"]:
                     self.assertTrue(shapely.contains_xy(shapely.buffer(outline, 0.01), lng, lat), name)
 
+    def test_no_two_regions_have_the_same_routing_data(self):
+        list_of_all = json.loads((regions.FOLDER / "regions.json").read_text(encoding="utf-8"))
+        found = [regions.find(entry["id"]) for entry in list_of_all["regions"]]
+        self.assertTrue(all(1 <= region.routing_group <= 99 for region in found))
+        numbers = {routing.dataset("2026122401", region, variant) for region in found for variant in routing.VARIANT}
+        self.assertEqual(len(found) * len(routing.VARIANT), len(numbers))
+
     def test_each_type_of_the_rules_has_a_promise(self):
         lines = lambda name: [line.split() for line in (PROFILE / name).read_text(encoding="utf-8").splitlines()
                               if line and not line.startswith("#")]  # fmt: skip

@@ -13,8 +13,9 @@
       "countries": ["GB"],
       "languages": ["en", "cy"],
       "timezones": ["Europe/London"],
-      "extract": "https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf",
+      "extract": "https://download.geofabrik.de/europe/united-kingdom/wales/wales-latest.osm.pbf",
       "outline_relation": 58437,
+      "routing_group": 1,
       "junction": "Junction"
     },
     {
@@ -24,8 +25,9 @@
       "countries": ["GB"],
       "languages": ["en", "gd"],
       "timezones": ["Europe/London"],
-      "extract": "https://download.geofabrik.de/europe/united-kingdom/scotland-latest.osm.pbf",
+      "extract": "https://download.geofabrik.de/europe/united-kingdom/scotland/scotland-latest.osm.pbf",
       "outline_relation": 58446,
+      "routing_group": 2,
       "junction": "Junction"
     },
     {
@@ -35,8 +37,9 @@
       "countries": ["GB"],
       "languages": ["en"],
       "timezones": ["Europe/London"],
-      "extract": "https://download.geofabrik.de/europe/united-kingdom/england-latest.osm.pbf",
+      "extract": "https://download.geofabrik.de/europe/united-kingdom/england/england-latest.osm.pbf",
       "outline_relation": 58447,
+      "routing_group": 3,
       "junction": "Junction"
     }
   ]

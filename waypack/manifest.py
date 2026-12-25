@@ -92,7 +92,7 @@ def main(region_id, build, osm_time, folder, downloads):
             part("search", folder, downloads, normaliser=normaliser.VERSION),
             part("routing", folder, downloads, variant=VARIANT, profiles=PROFILES, tiles=len(routes),
                  engine="valhalla", engine_version=versions.pop(), engine_min=ENGINE_MIN,
-                 dataset=routing.dataset(build, VARIANT), joins=False, elevation=False),
+                 dataset=routing.dataset(build, region, VARIANT), joins=False, elevation=False),
         ],
         "attribution": [ATTRIBUTION],
     }  # fmt: skip
