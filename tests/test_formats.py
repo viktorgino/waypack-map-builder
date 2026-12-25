@@ -13,7 +13,8 @@ from pathlib import Path
 import shapely
 
 from waypack import house_list, pmtiles, regions, routing, valhalla_tar
-from waypack.tiles import PROFILE, tile_box, useful_tiles
+from waypack.projection import tile_box
+from waypack.tiles import PROFILE, useful_tiles
 
 
 class HouseList(unittest.TestCase):
@@ -83,14 +84,14 @@ class Tiles(unittest.TestCase):
             path = Path(folder) / "test.pmtiles"
             pmtiles.write(path, contents.items(), {}, (-180, -85, 180, 85), (0, 2))
             archive = pmtiles.Archive(path)
-            outline = shapely.buffer(shapely.centroid(tile_box(*pmtiles.tile_zxy(first + 8))), 1)
+            outline = shapely.buffer(shapely.centroid(shapely.box(*tile_box(*pmtiles.tile_zxy(first + 8)))), 1)
             # level 1 isn't used, and nobody knows whether something is in the other empty one
             self.assertEqual([0, first, first + 8], [tile for tile, _ in useful_tiles(archive, outline)])
             archive.data.close()
 
     def test_box(self):
-        self.assertEqual((0, 0, 180), tile_box(1, 1, 0).bounds[:3])
-        self.assertAlmostEqual(85.0511, tile_box(1, 1, 0).bounds[3], 4)
+        self.assertEqual((0, 0, 180), tile_box(1, 1, 0)[:3])
+        self.assertAlmostEqual(85.0511, tile_box(1, 1, 0)[3], 4)
 
 
 class RoutingTar(unittest.TestCase):

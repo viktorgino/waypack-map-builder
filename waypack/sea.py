@@ -1,10 +1,14 @@
 """Cuts the sea of a region out of the water polygons of the whole world.
 
-    python3 -m waypack.sea <region id> <water-polygons-split-4326.zip> <sea.geojson>
+    python3 -m waypack.sea <region id> <water-polygons-split-4326.zip> <sea.geojson> <sea-pieces.geojson>
 
 The water polygons are made from the coastlines of OpenStreetMap: https://osmdata.openstreetmap.de/data/water-polygons.html
 (c) OpenStreetMap contributors, ODbL. Outside of the region there is no sea, so a map never covers the one of its
 neighbour with water.
+
+The first result has whole seas, for the levels with few tiles. For each tile Tilemaker goes through all points of the
+areas in it, and the sea around Scotland has more than a million of them. So there is a second one for the other levels,
+where the sea is cut into pieces.
 """
 
 import json
@@ -16,9 +20,12 @@ import numpy
 import shapely
 
 from waypack import regions
+from waypack.projection import tile_box
 
 # Degrees, about 100 m. The outlines of two regions don't fit exactly, without it there would be gaps between them.
 OVERLAP = 0.001
+# A piece is as large as a tile of this level, and a bit more, so that Tilemaker can join them again without gaps
+PIECE_LEVEL, PIECE_OVERLAP = 10, 1 / 16
 
 
 def read_polygons(archive, box):
@@ -48,7 +55,32 @@ def read_polygons(archive, box):
                 yield shapely.polygons(rings[0], rings[1:] or None)
 
 
-def main(region_id, archive, result):
+def pieces_of(area, z=0, x=0, y=0):
+    """Cuts an area into pieces. First into large ones, because each cut goes through all points."""
+    west, south, east, north = tile_box(z, x, y)
+    more = 360 / 2**PIECE_LEVEL * PIECE_OVERLAP
+    box = shapely.box(west - more, south - more, east + more, north + more)
+    if not shapely.intersects(box, area):
+        return
+    area = shapely.intersection(area, box)
+    if z == PIECE_LEVEL:
+        yield from (part for part in shapely.get_parts(area) if part.geom_type == "Polygon")
+        return
+    for column, line in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        yield from pieces_of(area, z + 1, 2 * x + column, 2 * y + line)
+
+
+def write(path, areas):
+    with open(path, "w", encoding="utf-8", newline="\n") as file:
+        file.write('{"type":"FeatureCollection","features":[\n')
+        for i, area in enumerate(areas):
+            geometry = json.loads(shapely.to_geojson(area))
+            feature = {"type": "Feature", "properties": {"type": "sea"}, "geometry": geometry}
+            file.write((",\n" if i else "") + json.dumps(feature, separators=(",", ":")))
+        file.write("\n]}\n")
+
+
+def main(region_id, archive, result, result_in_pieces):
     outline = shapely.buffer(regions.find(region_id).outline(), OVERLAP, join_style="mitre")
     shapely.prepare(outline)
     pieces = []
@@ -59,14 +91,10 @@ def main(region_id, archive, result):
     # The pieces overlap a bit. As one area it can be simplified for the lower levels without gaps between them.
     whole = shapely.normalize(shapely.union_all(pieces)) if pieces else shapely.MultiPolygon()
     parts = shapely.get_parts(whole)
-    with open(result, "w", encoding="utf-8", newline="\n") as file:
-        file.write('{"type":"FeatureCollection","features":[\n')
-        for i, part in enumerate(parts):
-            geometry = json.loads(shapely.to_geojson(part))
-            feature = {"type": "Feature", "properties": {"type": "sea"}, "geometry": geometry}
-            file.write(json.dumps(feature, separators=(",", ":")) + (",\n" if i + 1 < len(parts) else "\n"))
-        file.write("]}\n")
-    print(f"{len(parts)} areas of sea with {shapely.get_num_coordinates(whole)} points")
+    write(result, parts)
+    in_pieces = [piece for part in parts for piece in pieces_of(part)]
+    write(result_in_pieces, in_pieces)
+    print(f"{len(parts)} areas of sea with {shapely.get_num_coordinates(whole)} points, {len(in_pieces)} pieces")
 
 
 if __name__ == "__main__":

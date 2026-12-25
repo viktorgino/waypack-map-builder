@@ -1,13 +1,13 @@
 """Makes the tiles for drawing the map with Tilemaker, chapter 3 of the format.
 
-    python3 -m waypack.tiles <region id> <extract.osm.pbf> <sea.geojson> <work folder> <tiles.pmtiles> <threads>
+    python3 -m waypack.tiles <region id> <extract.osm.pbf> <sea.geojson> <sea-pieces.geojson> <work folder>
+                             <tiles.pmtiles> <threads>
 
 What is in the tiles is decided in profile/: tiles.lua, rules.txt and levels.txt.
 """
 
 import gzip
 import json
-import math
 import os
 import subprocess
 import sys
@@ -16,6 +16,8 @@ from pathlib import Path
 import shapely
 
 from waypack import pmtiles, regions
+from waypack.projection import tile_box
+from waypack.sea import PIECE_LEVEL
 
 PROFILE = Path(__file__).resolve().parent.parent / "profile"
 
@@ -38,7 +40,7 @@ def layer(name, level):
     return ret
 
 
-def configuration(region, sea, bounds):
+def configuration(region, sea, sea_in_pieces, bounds):
     """Tilemaker has one range of levels for each layer, so there is a layer for each level. They are written into the
     same layer of the map."""
     layers = {}
@@ -46,8 +48,13 @@ def configuration(region, sea, bounds):
         for level in LEVELS:
             layers[name if level == LEVELS[0] else f"{name}{level}"] = layer(name, level)
     for level in LEVELS:
-        source = {"write_to": "water", "source": str(sea), "source_columns": ["type"]}
-        layers[f"sea{level}"] = layer("water", level) | source
+        # the pieces are one area again in each tile
+        source = (
+            {"source": str(sea_in_pieces), "combine_polygons_below": level + 1}
+            if level >= PIECE_LEVEL
+            else {"source": str(sea)}
+        )
+        layers[f"sea{level}"] = layer("water", level) | source | {"write_to": "water", "source_columns": ["type"]}
     settings = {
         "minzoom": LEVELS[-1],
         "maxzoom": LEVELS[0],
@@ -63,12 +70,6 @@ def configuration(region, sea, bounds):
     return {"layers": layers, "settings": settings}
 
 
-def tile_box(z, x, y):
-    """A tile as an area in degrees"""
-    north, south = (math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * line / 2**z)))) for line in (y, y + 1))
-    return shapely.box(x / 2**z * 360 - 180, south, (x + 1) / 2**z * 360 - 180, north)
-
-
 def useful_tiles(archive, outline):
     """
     Tilemaker also writes empty tiles. The ones for the levels in between have to go, because the next level is used
@@ -80,18 +81,19 @@ def useful_tiles(archive, outline):
         is_empty = entry.length < 100 and not gzip.decompress(content)
         for tile in range(entry.tile, entry.tile + entry.run):
             z, x, y = pmtiles.tile_zxy(tile)
-            if z in LEVELS and not (is_empty and not shapely.intersects(outline, tile_box(z, x, y))):
+            if z in LEVELS and not (is_empty and not shapely.intersects(outline, shapely.box(*tile_box(z, x, y)))):
                 yield tile, content
 
 
-def main(region_id, extract, sea, work, result, threads):
+def main(region_id, extract, sea, sea_in_pieces, work, result, threads):
     region = regions.find(region_id)
     work = Path(work)
     outline = region.outline().bounds
     margin = 0.1
     bounds = [outline[0] - margin, outline[1] - margin, outline[2] + margin, outline[3] + margin]
     config = work / "tilemaker.json"
-    config.write_text(json.dumps(configuration(region, Path(sea).resolve(), bounds), indent=1), encoding="utf-8")
+    content = configuration(region, Path(sea).resolve(), Path(sea_in_pieces).resolve(), bounds)
+    config.write_text(json.dumps(content, indent=1), encoding="utf-8")
     store = work / "tilemaker-store"
     store.mkdir(exist_ok=True)
     raw = work / "tilemaker.pmtiles"

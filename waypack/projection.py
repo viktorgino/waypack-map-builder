@@ -44,3 +44,9 @@ def unproject(x, y):
 def metres(a, b):
     dx = (a[1] - b[1]) * cosine((a[0] + b[0]) / 2e6)
     return math.hypot(a[0] - b[0], dx) * METRES_PER_DEGREE / 1e6
+
+
+def tile_box(z, x, y):
+    """West, south, east and north of a tile in degrees"""
+    north, south = (math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * line / 2**z)))) for line in (y, y + 1))
+    return x / 2**z * 360 - 180, south, (x + 1) / 2**z * 360 - 180, north

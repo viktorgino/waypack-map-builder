@@ -138,8 +138,9 @@ def main():
     steps.run("extract", extract, work / "objects.pickle")
     steps.run("index", region.id, build, work / "objects.pickle", parts["search"])
     (work / "objects.pickle").unlink()
-    steps.run("sea", region.id, water, work / "sea.geojson")
-    steps.run("tiles", region.id, extract, work / "sea.geojson", work, parts["tiles"], threads)
+    seas = work / "sea.geojson", work / "sea-pieces.geojson"
+    steps.run("sea", region.id, water, *seas)
+    steps.run("tiles", region.id, extract, *seas, work, parts["tiles"], threads)
     steps.run("routing", region.id, build, osm_time[:10], extract, work, parts["routing"], threads)
     steps.run("manifest", region.id, build, osm_time, device, load)
     steps.run("check_package", device, load)

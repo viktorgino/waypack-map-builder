@@ -251,13 +251,10 @@ def tile_of(level, lat, lng):
     return (level, int(x), int(y)), x % 1, y % 1
 
 
-def area_of(feature):
-    """An area with its holes. A point is in it if it is in an odd number of its lines."""
-    ret = shapely.Polygon()
-    for ring in vector_tile.lines(feature):
-        if len(ring) > 3:
-            ret = shapely.symmetric_difference(ret, shapely.make_valid(shapely.Polygon(ring)))
-    return ret
+def is_in(feature, x, y):
+    """Whether a point is in an area, that is inside of an odd number of its lines. The other lines are holes."""
+    rings = [shapely.Polygon(ring) for ring in vector_tile.lines(feature) if len(ring) > 3]
+    return sum(shapely.contains_xy(shapely.make_valid(ring), x, y) for ring in rings) % 2 == 1
 
 
 def check_map(checks, search, archive, inside):
@@ -307,7 +304,7 @@ def check_sea(checks, archive, known):
                 total += 1
                 tile, x, y = tile_of(level, lat, lng)
                 content = vector_tile.features(archive.tile(tiles[tile])) if tile in tiles else ()
-                is_sea = any(shapely.contains_xy(area_of(feature), x * feature.extent, y * feature.extent)
+                is_sea = any(is_in(feature, x * feature.extent, y * feature.extent)
                              for feature in content if feature.tags["type"] == "poly_water_tiled")  # fmt: skip
                 if is_sea != (what == "sea") or tile not in tiles:
                     wrong.append(f"no {what} at {name}, level {level}")
