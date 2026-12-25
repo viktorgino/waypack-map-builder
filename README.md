@@ -59,6 +59,8 @@ The data, the water polygons (0.9 GB) and the image (0.5 GB, more while it is ma
 
 `check_content` doesn't accept a download of more than 1.5 times the `.bin` map of the same region, or 1.15 times the data if there is no such map. Now it is 1.30 times for Wales, 1.27 times for Scotland and 1.34 times for England.
 
+**No file may have 2,000,000,000 bytes or more,** neither one of the download nor all of them as one `.waypack` file, because the maps are offered as files of a GitHub release. A build that gets larger stops as early as it knows it, mostly after the tiles. Then the region has to be split into several ones. From 1,900,000,000 on there is a warning.
+
 Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its list of countries. That does no harm: these are special rules for countries that aren't in the data.
 
 ## Regions

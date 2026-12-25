@@ -30,7 +30,7 @@ import zipfile
 from pathlib import Path
 
 from waypack import regions
-from waypack.package import MANIFEST, PARTS, VARIANT, sha256
+from waypack.package import MANIFEST, PARTS, VARIANT, check_download, sha256
 
 WATER = "https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip"
 
@@ -182,6 +182,8 @@ def make(region, extract, osm_time, build, folder, arguments):
     seas = work / "sea.geojson", work / "sea-pieces.geojson"
     steps.run("sea", region.id, water, *seas)
     steps.run("tiles", region.id, extract, *seas, work, parts["tiles"])
+    # The tiles are most of the download and aren't compressed any more. The other steps of a large region take hours.
+    check_download([parts["tiles"]])
     steps.run("routing", region.id, build, osm_time[:10], extract, work, parts["routing"])
     steps.run("manifest", region.id, build, osm_time, device, load)
     steps.run("check_package", device, load)
@@ -190,6 +192,7 @@ def make(region, extract, osm_time, build, folder, arguments):
     manifest = json.loads((device / MANIFEST).read_bytes())
     for part in manifest["parts"]:
         steps.report[part["part"] + "_bytes"] = {form: part[form]["size"] for form in ("installed", "download")}
+    warning = check_download(load.iterdir())
     text = json.dumps({"build": build, "inputs": inputs, "steps": steps.report}, indent=2)
     report.write_text(text + "\n", encoding="utf-8")
     (work / "counts.json").rename(counts)
@@ -198,6 +201,8 @@ def make(region, extract, osm_time, build, folder, arguments):
     device.rename(package)
     if not arguments.keep:
         shutil.rmtree(work)
+    if warning:
+        print(f"\n{warning}")
     print(f"\nFinished: {package}")
 
 

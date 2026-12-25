@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import shutil
 import signal
 import subprocess
 import sys
@@ -15,10 +16,17 @@ from unittest import mock
 from waypack import build
 
 
+def pretend(path, size):
+    """A file that needs no space on the disk"""
+    with open(path, "wb") as file:
+        file.truncate(size)
+
+
 class Steps:
     """Instead of the real ones"""
 
     fails = None
+    tiles_size = 1000
 
     def __init__(self, work):
         self.report = {}
@@ -29,8 +37,11 @@ class Steps:
             raise SystemExit(f"{name} failed")
         if name == "extract":
             arguments[1].write_text("objects")
+        elif name == "tiles":
+            pretend(arguments[-1], self.tiles_size)
         elif name == "manifest":
             (arguments[3] / "manifest.json").write_text('{"parts": []}')
+            pretend(arguments[4] / "tiles.pmtiles", self.tiles_size)
         elif name == "check_content":
             arguments[4].write_text("{}")
 
@@ -76,6 +87,22 @@ class Folders(unittest.TestCase):
         self.build()
         self.assertIn("car", self.names())
         self.assertFalse((self.output / "2026110101-download" / "old").exists())
+
+    def test_too_large(self):
+        """It stops before the long steps for the routes"""
+        steps = type("Large", (Steps,), {"tiles_size": 2_000_000_000})
+        with mock.patch.object(steps, "run", autospec=True, side_effect=steps.run) as run:
+            with self.assertRaisesRegex(SystemExit, "tiles.pmtiles has 2,000,000,000 bytes.*Split the region"):
+                self.build(steps)
+        self.assertEqual("tiles", run.call_args.args[1])
+        self.assertEqual(["work"], self.names())
+
+    def test_nearly_too_large(self):
+        self.assertNotIn("Warning", self.build())
+        shutil.rmtree(self.output)
+        text = self.build(type("Large", (Steps,), {"tiles_size": 1_900_000_000}))
+        self.assertRegex(text, r"Warning: the .waypack file with all parts has 1,900,\d+,\d+ bytes")
+        self.assertIn("car", self.names())
 
     def test_two_at_once(self):
         with build.lock(self.output / ".lock"):

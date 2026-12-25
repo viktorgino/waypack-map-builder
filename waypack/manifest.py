@@ -14,7 +14,7 @@ from pathlib import Path
 import shapely
 
 from waypack import normaliser, pmtiles, regions, routing, valhalla_tar
-from waypack.package import DOWNLOADS, MANIFEST, PARTS, VARIANT, sha256
+from waypack.package import DOWNLOADS, MANIFEST, PARTS, VARIANT, check_download, sha256
 
 VERSION = "1.0"  # of the format, and of each part
 MIN_NAVIT = "0.6.0"
@@ -42,6 +42,8 @@ def part(kind, folder, downloads, **more):
         shutil.copyfile(path, downloads / download)
     else:
         compress(path, downloads / download)
+    # now, because the checksums and the next parts of a large region take long
+    check_download(downloads.iterdir())
     describe = lambda file: {"name": file.name, "size": file.stat().st_size, "sha256": sha256(file)}  # noqa: E731
     return {
         "part": kind,
@@ -98,6 +100,7 @@ def main(region_id, build, osm_time, folder, downloads):
     }  # fmt: skip
     write(folder / MANIFEST, manifest)
     shutil.copyfile(folder / MANIFEST, downloads / MANIFEST)
+    check_download(downloads.iterdir())
     for entry in manifest["parts"]:
         sizes = [entry[form]["size"] / 1e6 for form in ("installed", "download")]
         print(f"{entry['part']}: {sizes[0]:.1f} MB, {sizes[1]:.1f} MB to load")
