@@ -42,22 +42,22 @@ The map only works with a version of Navit that knows the format `waypack`.
 
 ### What it needs
 
-Measured in a virtual machine with 3 processor cores and 6 GB of memory, on a laptop that also did other work. The longest times are from when it was busy. The report of each build has these numbers for every step.
+Measured in a virtual machine with 3 processor cores and 6 GB of memory (England: see below), on a laptop that also did other work. The longest times are from when it was busy. The report of each build has these numbers for every step.
 
-| | Wales | Scotland | England, only estimated |
+| | Wales | Scotland | England |
 | --- | --- | --- | --- |
 | Data | 150 MB | 332 MB | 1,730 MB |
-| Time | 12 to 18 minutes | 32 to 63 minutes | 3 to 5 hours |
-| Memory of the largest program | 2.3 GB | 3.3 GB | 14 GB |
-| Disk space while it works | 0.9 GB | 2.1 GB | 11 GB |
-| The map on the device | 246 MB | 518 MB | 2.4 to 2.8 GB |
-| Its download | 161 MB | 356 MB | 1.6 to 1.9 GB |
+| Time | 12 to 18 minutes | 32 to 63 minutes | 4 hours 50 minutes |
+| Memory of the largest program | 2.3 GB | 3.3 GB | 12.1 GB |
+| Disk space while it works | 0.9 GB | 2.1 GB | 10.6 GB |
+| The map on the device | 246 MB | 518 MB | 2.83 GB |
+| Its download | 161 MB | 356 MB | 1.72 GB |
 
 The data, the water polygons (0.9 GB) and the image (0.5 GB, more while it is made) need disk space as well.
 
-**England wasn't built yet.** The estimate continues the line from Wales to Scotland. The programs that read the data into the memory of Python, `extract` and `index`, would need about 9 GB each, and Tilemaker takes up to 14 GB, but can do with less because it keeps a part of its data in files. So a computer with 16 GB should be enough, one with 8 GB isn't.
+**England** was built with 12 GB of memory, 24 GB of swap space and one processor core. The programs that read the data into the memory of Python need the most: `extract` 11.5 GB and `index` 12.1 GB. Tilemaker took 9.6 GB. So a computer with 16 GB is enough, one with 8 GB isn't.
 
-`check_content` doesn't accept a download of more than 1.5 times the `.bin` map of the same region, or 1.15 times the data if there is no such map. Now it is 1.30 times for Wales and 1.27 times for Scotland.
+`check_content` doesn't accept a download of more than 1.5 times the `.bin` map of the same region, or 1.15 times the data if there is no such map. Now it is 1.30 times for Wales, 1.27 times for Scotland and 1.34 times for England.
 
 Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its list of countries. That does no harm: these are special rules for countries that aren't in the data.
 
