@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy
 import shapely
 
-from waypack import hours, house_list, kinds, normaliser, regions
+from waypack import hours, house_list, kinds, normaliser, plugs, regions
 from waypack.normaliser import normalised
 from waypack.projection import metres, project, project_line, scale
 from waypack.shapes import Relations, inner_point, main_part, mercator_area, nearest_to_middle
@@ -778,6 +778,20 @@ def add_hours(rows, build):
           f"on some days. Without: {dict(left_out.most_common())}")  # fmt: skip
 
 
+def add_plugs(rows):
+    """Adds the plugs and powers of the charging stations in one form"""
+    stations = [row for row in rows if row["tag"] == "amenity=charging_station"]
+    unreadable = []
+    for row in stations:
+        value, wrong = plugs.plugs_of(row["details"])
+        unreadable += wrong
+        if value:
+            row["details"]["plugs"] = value
+    known = [row["details"]["plugs"] for row in stations if "plugs" in row["details"]]
+    print(f"charging stations: {len(known)} of {len(stations)} have plugs, {sum(':' in value for value in known)} have a "
+          f"power. These {len(unreadable)} can't be read: {sorted(unreadable)}")  # fmt: skip
+
+
 def write_pois(writer, pois, streets, places, houses):
     # addr:street, or addr:place for a square or an industrial estate
     address = {house[1] * 4 + OSM[house[0]]: house[3] for house in houses if house[2]}
@@ -825,6 +839,7 @@ def main(region_id, build, source, result):
     pois = PointsOfInterest(objects, relation_pois, places, outline, region)
     print(f"{len(pois.rows)} points of interest")
     add_hours(pois.rows, build)
+    add_plugs(pois.rows)
 
     writer = Writer(result, region)
     write_places(writer, areas, places)

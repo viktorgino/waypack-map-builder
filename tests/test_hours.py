@@ -1,10 +1,11 @@
 """opening_hours of OpenStreetMap become the ranges of a week. Each kind of text that is left out has its reason."""
 
 import datetime
+import json
 import unittest
 from unittest import mock
 
-from waypack import hours, week
+from waypack import hours, plugs, week
 
 # What a normal week from Monday to Friday, 9:00 to 17:00 is
 WORK = "540-1020,1980-2460,3420-3900,4860-5340,6300-6780"
@@ -199,6 +200,32 @@ class Week(unittest.TestCase):
         ):  # fmt: skip
             with self.subTest(f"{value} {moment}"):
                 self.assertEqual(expected, week.is_open(value, datetime.datetime.fromisoformat(moment)))
+
+
+class Plugs(unittest.TestCase):
+    def test_values(self):
+        for tags, value, unreadable in (
+            ({"type2": "2", "type2:output": "22 kW", "chademo": "1", "type2_combo": "1", "type2_combo:output": "50kW"},
+             "ccs:50,chademo,type2:22", 0),
+            ({"type2_combo:output": "350 kW;40 kW", "type2": "no", "chademo": "0"}, "ccs:350", 0),
+            ({"type2:output": "7000", "type2_cable:output": "22.08 KW"}, "type2:22.1", 0),
+            ({"type2:output": "3.0"}, "type2:3", 0),
+            # nobody knows what these mean
+            ({"type2": "1", "type2:output": "32 A"}, "type2", 1), ({"type2:output": "150 kW"}, "type2", 1),
+            ({"type2_combo:output": "2x70kW, 1x50kW"}, "ccs", 1), ({"type2_combo:output": "50 kW;?"}, "ccs", 1),
+            ({"type2_combo:output": "0"}, "ccs", 1), ({"type2_combo:output": "9" * 99}, "ccs", 1),
+            ({"bs1363": "1"}, None, 0), ({}, None, 0),
+        ):  # fmt: skip
+            with self.subTest(json.dumps(tags)):
+                found, wrong = plugs.plugs_of({f"socket:{key}": text for key, text in tags.items()})
+                self.assertEqual((value, unreadable), (found, len(wrong)))
+                if found:
+                    plugs.read(found)
+
+    def test_wrong_values(self):
+        for value in ("", "ccs:", "ccs:0", "ccs:050", "ccs:5.0", "type2,ccs", "ccs,ccs", "ccs, type2", "other", "ccs:50 "):
+            with self.subTest(value), self.assertRaises(ValueError):
+                plugs.read(value)
 
 
 if __name__ == "__main__":

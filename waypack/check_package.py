@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from waypack import house_list, normaliser, pmtiles, valhalla_tar, vector_tile, week
+from waypack import house_list, normaliser, plugs, pmtiles, valhalla_tar, vector_tile, week
 from waypack.package import DOWNLOADS, MANIFEST, PARTS, sha256
 
 MAX_MANIFEST, MAX_DEPTH, MAX_PARTS, MAX_AREA_POINTS, MAX_PART = 1_000_000, 16, 16, 2000, 64_000_000_000
@@ -179,9 +179,11 @@ def check_search(path, manifest, part):
         houses = house_list.unpack(packed, (lat, lng), postcodes.split("|") if postcodes else [])
         need(0 < len(houses) <= MAX_HOUSES, f"{name} has {len(houses)} house numbers")
         count += len(houses)
-    for (value,) in db.execute("select distinct detail.value from detail join meta on meta.key = 'detail.' || detail.key "
-                               "where meta.value = 'hours'"):  # fmt: skip
-        week.read(value)  # stops with a ValueError
+    for key, read in (("hours", week.read), ("plugs", plugs.read)):
+        # each of them stops with a ValueError
+        for (value,) in db.execute("select distinct detail.value from detail join meta on meta.key = 'detail.' || detail.key "
+                                   "where meta.value = ?", (key,)):  # fmt: skip
+            read(value)
     tables = ("place", "street", "postcode", "poi", "area")
     rows = {table: one(f"select count(*) from {table}") for table in tables} | {"houses": count}
     print("search:", ", ".join(f"{name} {number}" for name, number in rows.items()))

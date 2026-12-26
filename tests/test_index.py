@@ -202,7 +202,8 @@ class Index(unittest.TestCase):
             details.setdefault(tag, {})[key] = value
         self.assertEqual({
             "amenity=cafe": {"phone": "1", "opening_hours": "24/7", "hours": "0-10080"},
-            "amenity=charging_station": {"socket:type2": "2", "socket:type2:output": "22kW", "motorcar": "yes", "charge": "0.50 GBP/kWh"},
+            "amenity=charging_station": {"socket:type2": "2", "socket:type2:output": "22kW", "plugs": "type2:22",
+                                         "motorcar": "yes", "charge": "0.50 GBP/kWh"},
             "amenity=fuel": {"fuel:diesel": "yes", "opening_hours": "sunrise-sunset"},
             "amenity=parking": {"access": "private"},
         }, details)  # fmt: skip
