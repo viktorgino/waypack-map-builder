@@ -1,0 +1,92 @@
+# Runs the tests and builds the map of the Isle of Man with all checks, for each push and each pull request.
+# It only reads the repository. Nothing is published, and there are no secrets.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request stops the older run
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isle-of-man:
+    name: Tests and map of the Isle of Man
+    runs-on: ubuntu-24.04
+    # about 15 minutes if the image has to be made, 5 if not
+    timeout-minutes: 45
+    steps:
+      # Each action is pinned to a commit, because a tag can be moved to other code
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The programs of other projects, about 120 MB compressed. Only a change of the Dockerfile needs new ones.
+      - name: Look for the programs in the cache
+        id: programs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: programs.tar
+          key: programs-${{ runner.arch }}-${{ hashFiles('Dockerfile') }}
+
+      # test-region loads the data if it isn't here, and always compares its checksum
+      - name: Look for the data in the cache
+        id: data
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache
+          key: data-${{ hashFiles('test-region') }}
+
+      - name: Load the programs from the cache
+        if: steps.programs.outputs.cache-hit == 'true'
+        run: podman load --input programs.tar && rm programs.tar
+
+      - name: Make the image
+        run: ./make-image
+
+      # Before the tests, so that the next run has it even if they fail
+      - name: Save the programs
+        if: steps.programs.outputs.cache-hit != 'true'
+        run: podman save --output programs.tar "$(podman images --format '{{.Repository}}:{{.Tag}}' localhost/waypack-programs)"
+      - name: Keep the programs
+        if: steps.programs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: programs.tar
+          key: ${{ steps.programs.outputs.cache-primary-key }}
+
+      - name: Tests and map
+        run: ./test-region out
+
+      - name: Keep the data
+        if: steps.data.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache
+          key: ${{ steps.data.outputs.cache-primary-key }}
+
+      - name: A second map from the same data is the same
+        run: |
+          ./test-region again
+          diff --recursive out/im/*-car again/im/*-car
+          diff --recursive out/im/*-download again/im/*-download
+
+      - name: Show the checksums
+        run: |
+          { echo '```'; (cd out/im && sha256sum -- *-car/*); cat out/im/*-report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Offer the map for a week
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: isle-of-man
+          path: |
+            out/im/*-car
+            out/im/*-report.json
+            out/im/*-counts.json
+          if-no-files-found: error
+          retention-days: 7
