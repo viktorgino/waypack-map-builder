@@ -85,6 +85,26 @@ def within(a, b, limit):
     return abs(a[0] - b[0]) * 0.1112 < limit and metres(a, b) < limit
 
 
+def separate(names):
+    """OpenStreetMap has several names in one tag with ; between them, and so has the table `name` of the index"""
+    return [name.strip() for name in names.split(";") if name.strip()]
+
+
+def add_names(names, others):
+    """
+    The names that somebody has given to the same thing at another place. None of them gets lost, so "Aird" and "Àird"
+    are both found then.
+    """
+    for key, value in others.items():
+        if key == "name" and names.get(key, value) != value:
+            key = "alt_name"
+        if key not in names:
+            names[key] = value
+        elif names[key] != value:
+            known = separate(names[key])
+            names[key] = ";".join(known + [name for name in dict.fromkeys(separate(value)) if name not in known])
+
+
 def points_of(positions):
     return shapely.points(numpy.array([project(p) for p in positions]).reshape(-1, 2))
 
@@ -180,7 +200,7 @@ class Places:
         nodes = defaultdict(list)
         for place in found:
             if place["kind"] == "n" and place["names"].get("name"):
-                nodes[place["names"]["name"]].append(place["position"])
+                nodes[place["names"]["name"]].append(place)
         rows = []
         for place in found:
             names = place["names"]
@@ -188,8 +208,11 @@ class Places:
             if not name or not place["position"]:
                 continue
             # the area of a place that has a node as well
-            if place["kind"] != "n" and any(within(place["position"], node, SAME_PLACE) for node in nodes[name]):
-                continue
+            if place["kind"] != "n" and nodes[name]:
+                node = min(nodes[name], key=lambda node: (metres(place["position"], node["position"]), node["osm"]))
+                if within(place["position"], node["position"], SAME_PLACE):
+                    add_names(node["names"], names)
+                    continue
             rows.append(dict(place, name=name))
         inside = outline.contains([row["position"] for row in rows])
         rows = [row for row, is_inside in zip(rows, inside) if is_inside]
@@ -207,8 +230,8 @@ class Places:
         self._by_name = defaultdict(list)
         for row in rows:
             for key in ["name", "alt_name", *region.shown_names]:
-                if row["names"].get(key):
-                    self._by_name[normalised(row["names"][key])].append(row)
+                for name in dict.fromkeys(map(normalised, separate(row["names"].get(key, "")))):
+                    self._by_name[name].append(row)
         self._shown_names = ["name", *region.shown_names]
 
     def _find_towns(self, outline):
@@ -320,7 +343,7 @@ class Streets:
             position = positions[len(positions) // 2]
             row = self._row(name, places.nearest(position))
             row["points"].append(position)
-            row["names"].update(names)
+            add_names(row["names"], names)
             row["rank"] = max(row["rank"], STREET_RANK.get(highway, 2) - only_number * 0.5)
             row["ways"].append(way)
             if highway in NUMBERED:
@@ -485,10 +508,12 @@ class PointsOfInterest:
                 # climbing areas are groups of rocks, each of them is there
                 if tag == "sport=climbing":
                     continue
-                if name and any(within(poi["position"], other, SAME_POI) for other in same[name, tag]):
+                other = next((p for p in same[name, tag] if within(poi["position"], p["position"], SAME_POI)), None)
+                if name and other:
+                    add_names(other["names"], poi["names"])
                     continue
             if name:
-                same[name, tag].append(poi["position"])
+                same[name, tag].append(poi)
             if tag in ("railway=station", "railway=halt"):
                 stations.append(poi)
             kept.append((poi, tag))
@@ -551,7 +576,7 @@ class PointsOfInterest:
                 same = other["ref"] == ref if ref else not other["ref"] and other["names"].get("name") == name
                 if other["road"] == road and same and within(other["points"][0], junction["position"], 3000):
                     other["points"].append(junction["position"])
-                    other["names"].update(junction["names"])
+                    add_names(other["names"], junction["names"])
                     break
             else:
                 names = dict(junction["names"])
@@ -561,10 +586,11 @@ class PointsOfInterest:
             road, ref, names = exit["road"], exit["ref"], exit["names"]
             name, words = names.get("name"), [road]
             if ref and road:
-                names = {key: value for key, value in names.items() if key != "name"}
+                others = {key: value for key, value in names.items() if key != "name"}
+                names = {"short_name": f"{road} J{ref}"}
                 if name:
                     names["alt_name"] = name
-                names["short_name"] = f"{road} J{ref}"
+                add_names(names, others)
                 name = f"{road} {word} {ref}"
             if ref:
                 words += [f"J{ref}", ref]
@@ -622,14 +648,6 @@ class Writer:
         self.db.execute("analyze")
         self.db.commit()
         self.db.close()
-
-
-def add_names(names, others):
-    """The names that somebody has given to the same thing at another place. "Aird" and "Àird" are both found then."""
-    if "name" in names and others.get("name", names["name"]) != names["name"]:
-        names.setdefault("alt_name", others["name"])
-    for key, value in others.items():
-        names.setdefault(key, value)
 
 
 def add_relations(objects, shapes):

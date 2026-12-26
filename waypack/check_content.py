@@ -41,6 +41,8 @@ KNOWN_ADDRESS = 300
 LABEL = 200
 FIRST_HITS = 10
 RARE = 20  # so few lines of a type can all be too short for the next level
+# Other names that somebody can look for
+SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")
 
 
 class Checks:
@@ -64,9 +66,11 @@ class Search:
     def __init__(self, path):
         self.db = open_search(path)
         self.places = defaultdict(list)  # by name: positions
-        for object, name in self.db.execute("select id * 4, name from place union select object, name from name "
-                                            "where object & 3 = 0 and lang not in ('ref')"):  # fmt: skip
-            self.places[name].append(object >> 2)
+        for row, name in self.db.execute("select id, name from place"):
+            self.places[name].append(row)
+        for row, names in self.db.execute("select object >> 2, name from name where object & 3 = 0"):
+            for name in filter(None, map(str.strip, names.split(";"))):
+                self.places[name].append(row)
         self.positions = {i: (lat, lng) for i, lat, lng in self.db.execute("select id, lat, lng from place")}
 
     def rows(self, text, kind, more="", limit=-1):
@@ -137,17 +141,20 @@ def middle(positions):
     return [tuple((min(numbers) + max(numbers)) // 2 for numbers in zip(*positions))] if positions else []
 
 
-def read_text(extract):
+def read_text(extract, name_keys):
     """
     Reads an extract by another way than extract.py, with the program osmium and its format OPL
 
+    :param name_keys: the tags with other names than the main one
     :return: the places as (kind, id, tags, positions), the complete addresses as (number, street, town, one
-             position, whether it is a node), and the administrative areas as (level, name, position of their centre)
+             position, whether it is a node), the administrative areas as (level, name, position of their centre), and
+             the other names of streets as (way, name)
     """
     unescape = lambda text: re.sub("%([0-9a-f]+)%", lambda m: chr(int(m[1], 16)), text)  # noqa: E731
-    nodes, ways, places, addresses, areas = Nodes(), {}, [], [], []
+    nodes, ways, places, addresses, areas, streets = Nodes(), {}, [], [], [], []
     command = ["osmium", "tags-filter", "--no-progress", "-f", "opl,add_metadata=false", "-o", "-", extract,
-               "nwr/place", "nwr/addr:housenumber", "r/boundary=administrative"]  # fmt: skip
+               "nwr/place", "nwr/addr:housenumber", "r/boundary=administrative",
+               *("w/" + key for key in name_keys)]  # fmt: skip
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         for text in process.stdout:
             kind, osm, tags, members = text[0], int(text[1 : text.index(" ")]), {}, []
@@ -174,38 +181,41 @@ def read_text(extract):
                     areas += [(tags.get("admin_level"), tags["name"], position) for position in positions]
             if tags.get("place"):
                 places.append((kind, osm, tags, nodes.get(members)))
+            if kind == "w" and tags.get("highway"):
+                streets += [(osm, tags[key]) for key in name_keys if tags.get(key)]
             number, street, town = (tags.get("addr:" + key, "").strip() for key in ("housenumber", "street", "city"))
             if number and street and town:
                 addresses += [(number, street, town, position, kind == "n") for position in nodes.get(members[:1])]
     if process.returncode != 0:
         raise SystemExit("osmium can't read the extract")
-    return places, addresses, areas
+    return places, addresses, areas, streets
 
 
 def check_places(checks, search, region, inside, places):
     """1. each place of the extract is there, 2. it is found by each of its names"""
     keys = ["name", *region.shown_names]
-    numbers = {osm for (osm,) in search.db.execute("select osm from place")}
-    wrong, total = [], 0
+    rows = {osm: row for osm, row in search.db.execute("select osm, id from place")}
+    wrong, total, lost, names_total = [], 0, [], 0
     for kind, osm, tags, positions in places:
         names = [tags[key] for key in keys if tags.get(key)]
         if tags.get("place", "no") in ("no", "yes") or not names or not positions or not inside(positions).all():
             continue
         total += 1
-        if osm * 4 + "nwr".index(kind) in numbers:
-            continue
-        same = [search.positions[i] for i in search.places.get(names[0], ())]
-        if not any(metres(position, positions[0]) < 5000 + spread(positions) for position in same):
+        # its own row, or the one of a node with the same name in it
+        own = rows.get(osm * 4 + "nwr".index(kind))
+        same = [own] if own else [row for row in search.places.get(names[0], ()) if
+                                  metres(search.positions[row], positions[0]) < 5000 + spread(positions)]  # fmt: skip
+        if not same:
             wrong.append(f"{kind}{osm} {names[0]}")
+            continue
+        # the names are the ones of the extract, because the index can't tell which ones it lacks
+        for name in dict.fromkeys(names + [tags[key] for key in SEARCH_NAMES if tags.get(key)]):
+            if normaliser.words(name):
+                names_total += 1
+                if not any(search.rows(name, 0, f"and rowid = {row * 4}") for row in same):
+                    lost.append(f"{kind}{osm} {name}")
     checks.result("places of the extract are in the index", wrong, total)
-
-    wrong, total = [], 0
-    for name, rows in search.places.items():
-        for row in rows:
-            total += 1
-            if not search.rows(name, 0, f"and rowid = {row * 4}"):
-                wrong.append(f"{name} ({row})")
-    checks.result("places are found by all of their names", wrong, total)
+    checks.result("places are found by all of their names", lost, names_total)
 
 
 def spread(positions):
@@ -282,8 +292,17 @@ def check_areas(checks, search, region, inside, areas, known):
     checks.result("known towns are found with their county", wrong, len(known["counties"]))
 
 
-def check_names(checks, search):
-    """Random streets and points of interest are found by their name, all places were looked for already"""
+def check_names(checks, search, streets):
+    """
+    Streets are found by the other names of each of their ways, and random streets and points of interest by their main
+    name. All places were looked for already.
+    """
+    # ways that aren't in the index are outside of the region or have no main name
+    names = sorted({(row, name) for way, name in streets if normaliser.words(name)
+                    for (row,) in search.db.execute("select street from street_way where way = ?", (way,))})  # fmt: skip
+    wrong = [f"{name} ({row})" for row, name in names if not search.rows(name, 1, f"and rowid = {row * 4 + 1}")]
+    checks.result("streets are found by the other names of their ways", wrong, len(names))
+
     choice = random.Random(1)
     for kind, table in ((1, "street"), (2, "poi")):
         rows = search.db.execute(f"select id, name from {table} where name is not null order by id").fetchall()
@@ -543,11 +562,11 @@ def main(region_id, extract, package, downloads, result):
 
     checks = Checks()
     search = Search(package / PARTS["search"])
-    places, addresses, areas = read_text(extract)
+    places, addresses, areas, streets = read_text(extract, [*region.shown_names, *SEARCH_NAMES])
     check_places(checks, search, region, inside, places)
     check_towns(checks, search)
     check_areas(checks, search, region, inside, areas, known)
-    check_names(checks, search)
+    check_names(checks, search, streets)
     check_addresses(checks, search, inside, addresses)
     check_known(checks, search, known)
     archive = pmtiles.Archive(package / PARTS["tiles"])

@@ -73,8 +73,9 @@ def village():
     line = data.way([(80, 80), (80, 82), (82, 82)])
     data.relation([("way", line, "outer")], type="multipolygon", place="locality", name="Unfinished")
     data.relation([("way", line, "outer"), ("way", 999, "outer")], type="multipolygon", place="locality", name="Cut")
-    data.way([(-3, 0), (3, 0)], highway="residential", name="St David's Road")
-    data.way([(3, 0), (6, 0)], highway="residential", name="St David's Road")
+    data.way([(-3, 0), (3, 0)], highway="residential", name="St David's Road", old_name="Mill Lane")
+    data.way([(3, 0), (6, 0)], highway="residential", name="St David's Road", old_name="Upper Row",
+             name__cy="Heol Ddewi")  # fmt: skip
     data.way([(0, -5), (0, 5)], highway="primary", ref="A 3;B12")
     data.way([(-3, 1), (3, 1)], highway="service", name="Back Lane")
     data.way(square(1, 0.3, 0.1), building="yes", addr__housenumber="7", addr__street="St David's Road",
@@ -85,6 +86,9 @@ def village():
     data.node(2, 9, addr__housenumber="13")  # no street near it
     data.way([(-9, 0), (-9, 5)], highway="proposed", name="Test Bypass")
     data.way(square(150, 3, 1), natural="coastline", name="Nowhere Island")
+    # an area with the same name as its node, the names of both are kept
+    data.node(-15, 0, place="island", name="Eye", name__cy="Ynys", alt_name="Ey;Eyot")
+    data.way(square(-16, -1, 2), place="island", name="Eye", name__cy="Yr Ynys", alt_name="Eyot;Oogh", old_name="Eia")
     data.way([(700, 0), (700, 3)], highway="residential", name="Lonely Road")  # 78 km to the nearest place
     data.node(1, 0.4, amenity="cafe", name="Café Test", phone="1", opening_hours="24/7")
     data.node(1, 0.5, shop="vacant", name="Gone")
@@ -126,13 +130,19 @@ class Index(unittest.TestCase):
     def test_places(self):
         self.assertEqual(
             [("Testford", None, 5000), ("Hill", 1, None), ("Far Away", None, None), ("Far Corner", 3, None),
-             ("Nowhere", None, None), ("Ring", None, None), ("Unfinished", None, None)],
+             ("Nowhere", None, None), ("Ring", None, None), ("Eye", None, None), ("Unfinished", None, None)],
             self.rows("select name, town, population from place order by id"))  # fmt: skip
         # a district has the names of its town as well, in all languages
         self.assertEqual([1, 2], self.find("rhyd prawf", 0))
         self.assertEqual([2], self.find("hill testford", 0))
         self.assertEqual([2], self.find("hyll", 0))
         self.assertEqual([2], self.find("bryn", 0))
+        eye = self.find("eye", 0)
+        self.assertEqual(1, len(eye))
+        for name in ("ynys", "yr ynys", "ey", "eyot", "oogh", "eia"):
+            self.assertEqual(eye, self.find(name, 0), name)
+        self.assertEqual([("alt_name", "Ey;Eyot;Oogh"), ("cy", "Ynys;Yr Ynys"), ("old_name", "Eia")],
+                         self.rows("select lang, name from name where object = ? order by lang", eye[0] * 4))  # fmt: skip
         # the relation is found between its two lines, not in the hole
         [(lat, lng)] = self.rows("select lat, lng from place where name = 'Ring'")
         y, x = (lat / 1e6 - LAT) / STEP, (lng / 1e6 - LNG) / STEP
@@ -140,7 +150,7 @@ class Index(unittest.TestCase):
 
     def test_areas(self):
         self.assertEqual([("United Kingdom", None), ("Testshire", 1)], self.rows("select name, parent from area"))
-        self.assertEqual([("Testford",), ("Hill",)],
+        self.assertEqual([("Testford",), ("Hill",), ("Eye",)],
                          self.rows("select name from place where area = 2 order by id"))  # fmt: skip
 
     def test_streets(self):
@@ -153,6 +163,9 @@ class Index(unittest.TestCase):
         self.assertNotIn(self.find("lonely", 1)[0], listed)
         [street] = self.find("st davids road testford", 1)
         self.assertEqual([(2,)], self.rows("select count(*) from street_way where street = ?", street))
+        # the parts of a street can have different other names
+        for name in ("mill lane", "upper row", "heol ddewi"):
+            self.assertEqual([street], self.find(name, 1), name)
         self.assertEqual(1, len(self.find("a3", 1)))
         self.assertEqual(1, len(self.find("b12", 1)))
 

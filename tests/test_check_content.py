@@ -26,7 +26,7 @@ class Content(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "extract.osm"
             path.write_text(EXTRACT)
-            _, _, areas = check_content.read_text(path)
+            _, _, areas, _ = check_content.read_text(path, [])
         expected = [("6", "Without a centre", (54_150_000, -4_500_000)), ("8", "With a centre", (54_110_000, -4_590_000))]
         self.assertEqual(expected, areas)
 
