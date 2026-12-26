@@ -34,7 +34,7 @@ RUN W=pyvalhalla-3.9.3-cp312-abi3-manylinux_2_28_x86_64.whl \
 
 FROM base AS tools
 RUN apt-get update && apt-get install -y ca-certificates curl liblua5.1-0 libsqlite3-0 libshp4 libboost-program-options1.83.0 \
-    libboost-filesystem1.83.0 osmium-tool python3 python3-numpy python3-pyosmium python3-shapely \
+    libboost-filesystem1.83.0 osmium-tool python3 python3-kopeninghours python3-numpy python3-pyosmium python3-shapely \
     libsqlite3-mod-spatialite zstd \
  && rm -rf /var/lib/apt/lists/*
 

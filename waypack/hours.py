@@ -1,0 +1,658 @@
+"""Makes the value `hours` of the search index out of the text `opening_hours` of OpenStreetMap, chapter 5 of the format.
+
+    python3 -m waypack.hours <date of the data, YYYYMMDD> < texts > results
+
+Reads one line of JSON for each text, with whether it is a kind of place that is often open after midnight:
+["Mo,Tu 09:00-17:00; PH off", false]. Writes one line for each: ["540-1020,1980-2460!", ""], or [null, "why not"].
+KOpeningHours reads the text and repairs what mappers often write in another way. Then this file makes the ranges of a
+week and the seasons from its rules, without asking what is open at which moment, so the result has nothing of the day
+of the build in it.
+
+Nothing is guessed. A rule for a part of the days that the format can't say, like public holidays, is left out, and the
+"!" at the end of the value says so. If that would be too much, or if the text can mean several things, there is no
+value: a shop that seems to be open and isn't is worse than one that says nothing.
+
+The texts come from strangers. The program ends if one of them needs too much time or memory, and evaluate() below, the
+other side of the two pipes, goes on with the next one.
+"""
+
+import datetime
+import itertools
+import json
+import re
+import resource
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+from collections import Counter
+
+# No value of OpenStreetMap is longer
+MAX_TEXT = 255
+SECONDS = 1  # of the processor for one text. All 46,000 different ones of England together need 9.
+MEMORY = 1 << 30
+STANDSTILL = 10  # seconds of a clock without any result
+MAX_KILLED = 200
+# The limits of the reader in Navit
+MAX_VALUE, MAX_SEASONS, MAX_RANGES = 4000, 50, 400
+
+COMMAND = ["-m", "waypack.hours"]
+
+DAY = 24 * 60
+WEEK = 7 * DAY
+DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+YEAR_DAYS = [(month + 1, day + 1) for month, days in enumerate(MONTH_DAYS) for day in range(days)]
+LATEST = 6 * 60  # no place that opens in the morning closes later than that on the next day
+YEAR_DAY = {date: number for number, date in enumerate(YEAR_DAYS)}
+
+# A rule for some of the days that it names, like the first Saturday of a month, is only left out if it is for less than
+# a third of them. Otherwise nobody knows what is right on such a day. The same part of all days may be unknown, and seem
+# to be closed. That's mostly true for "by appointment", but never for "from 10:00 to sunset".
+SOME = 1 / 3
+OPEN_FOR_SURE, FEW = ("sun", "open end", "no times"), 1 / 20
+ALL_DAYS = frozenset(range(7))
+
+
+class Unclear(Exception):
+    """Why a text has no value"""
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# From the text to rules. KOpeningHours writes all texts in one way, which is much simpler than what it reads.
+
+
+class Rule:
+    def __init__(self, kind):
+        self.kind = kind  # "" for a normal one that replaces what was said before, "," for a further one, "||"
+        self.dates = None  # the days of the year that it is for, None for all
+        self.days = [(ALL_DAYS, frozenset())]  # days of the week, and the conditions that have to be fulfilled then
+        self.parts = {}  # the conditions, and for which part of these days they are fulfilled
+        self.times = [(0, DAY)]  # minutes since midnight, only the ones that are sure
+        self.all_day = True
+        self.state = "open"  # or "closed" or "unknown"
+        self.why = None  # why its times aren't sure
+        self.differs = False  # something of it isn't said by the value
+
+    def take_days_of(self, other):
+        self.dates, self.days, self.parts = other.dates, other.days, other.parts
+
+    def is_for(self, date, weekday, fulfilled):
+        return (self.dates is None or date in self.dates) and any(
+            weekday in days and conditions <= fulfilled for days, conditions in self.days
+        )
+
+
+class Reader:
+    """Reads a rule from its beginning to its end"""
+
+    def __init__(self, text):
+        self.text, self.at, self.last = text, 0, None
+
+    def take(self, pattern):
+        self.last = re.compile(pattern).match(self.text, self.at)
+        if self.last:
+            self.at = self.last.end()
+        return self.last
+
+    def list(self, read):
+        """What `read` finds, with commas between"""
+        ret = [read()]
+        while self.take(","):
+            ret.append(read())
+        self.take(" ")
+        return ret
+
+
+def easter(year):
+    """The Sunday, by the rule of Gauss and Butcher for the Gregorian calendar"""
+    a, (b, c) = year % 19, divmod(year, 100)
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    e = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    month, day = divmod(h + e - 7 * ((a + 11 * h + 22 * e) // 451) + 114, 31)
+    return datetime.date(year, month, day + 1)
+
+
+class Dates:
+    """Reads the days of the year that a rule is for"""
+
+    def __init__(self, reader, today):
+        self._reader, self._today = reader, today
+        self._month = None  # of the date before, it isn't repeated in "Dec 25,26"
+        self.moves = False  # one of them is another day in each year
+
+    def _date(self, is_month=False):
+        """
+        (year or None, month or None, day or None, what moves it or None)
+
+        :param is_month: whether it can't be more than a month, because it is the end of a range of months
+        """
+        take, month = self._reader.take, self._month
+        year = int(self._reader.last[0]) if take(r"\d{4}(?!\d|:\d)") else None
+        if year:
+            take(" ")
+        if take("easter"):
+            month, day, moved = None, None, lambda year: easter(year)
+        elif take("|".join(MONTHS)):
+            month, moved = MONTHS.index(self._reader.last[0]) + 1, None
+            day = int(self._reader.last[1]) if take(r" (\d\d)(?!\d|:\d)") else None
+        elif month and not year and take(r"\d\d(?!\d|:\d)"):
+            day, moved = int(self._reader.last[0]), None
+        elif year:
+            return year, None, None, None
+        else:
+            raise Unclear("not understood")
+        # "Apr-Oct Su[1]" is the first Sunday of each of these months, not the time from April until a Sunday
+        if not is_month and take(rf" ({'|'.join(DAYS)})\[(-?\d)\]"):
+            if moved or day:
+                raise Unclear("not understood")
+            weekday, count = DAYS.index(self._reader.last[1]), int(self._reader.last[2])
+            moved = lambda year, month=month: weekday_of_month(year, month, weekday, count)  # noqa: E731
+        if take(r" ([+-]\d{1,3}) days?"):
+            days, start = datetime.timedelta(int(self._reader.last[1])), moved
+            if not start and not day:
+                raise Unclear("not understood")
+            moved = lambda year: (start(year) if start else datetime.date(year, month, day)) + days  # noqa: E731
+        if day and day > MONTH_DAYS[month - 1]:
+            raise Unclear("no such day")
+        self._month = month
+        return year, month, day, moved
+
+    def _next(self, moved):
+        """The day of the year on which something is that moves, for the next time after the map was made"""
+        self.moves = True
+        date = next(date for date in map(moved, itertools.count(self._today.year)) if date >= self._today)
+        return date.month, date.day
+
+    def read(self):
+        """(set of days of the year, whether it is only in some years, which are the ones to come)"""
+        first = self._date()
+        if first[1:] == (None, None, None) and self._reader.take(r"\+|/\d+"):
+            if self._reader.last[0] != "+":
+                raise Unclear("only some days")
+            return self._in_years(first, None)
+        last = self._date(is_month=first[2:] == (None, None)) if self._reader.take("-") else first
+        if first[0] or last[0]:
+            return self._in_years(first, last)
+        begin = self._next(first[3]) if first[3] else (first[1], first[2] or 1)
+        end = self._next(last[3]) if last[3] else (last[1], last[2] or MONTH_DAYS[last[1] - 1])
+        begin, end = YEAR_DAY[begin], YEAR_DAY[end]
+        if begin <= end:
+            return set(range(begin, end + 1)), False
+        return set(range(begin, len(YEAR_DAYS))) | set(range(end + 1)), False
+
+    def _in_years(self, first, last):
+        def exactly(date, is_end):
+            year, month, day, moved = date
+            if moved:
+                return moved(year)
+            month = month or (12 if is_end else 1)
+            return datetime.date(year, month, day or (days_of(year, month) if is_end else 1))
+
+        try:
+            begin = exactly(first, False)
+            if last is None:
+                # from this year on
+                return set(range(len(YEAR_DAYS))), begin > self._today
+            # the year of the first date is the one of the second as well
+            end = exactly((last[0] or first[0], *last[1:]), True)
+        except (ValueError, TypeError):
+            raise Unclear("no such day") from None
+        if end < begin:
+            raise Unclear("no such day")
+        if end < self._today:
+            return set(), False
+        begin = max(begin, self._today)
+        count = min((end - begin).days + 1, len(YEAR_DAYS))
+        dates = (begin + datetime.timedelta(i) for i in range(count))
+        return {YEAR_DAY[date.month, date.day] for date in dates}, True
+
+
+def days_of(year, month):
+    return (datetime.date(year + month // 12, month % 12 + 1, 1) - datetime.timedelta(1)).day
+
+
+def weekday_of_month(year, month, weekday, count):
+    """The first one if the count is 1, the last one if it is -1"""
+    if count > 0:
+        first = datetime.date(year, month, 1)
+        ret = first + datetime.timedelta((weekday - first.weekday()) % 7 + 7 * (count - 1))
+    else:
+        last = datetime.date(year, month, days_of(year, month))
+        ret = last - datetime.timedelta((last.weekday() - weekday) % 7 + 7 * (-count - 1))
+    if ret.month != month:
+        raise Unclear("no such day")
+    return ret
+
+
+def read_days(reader, rule):
+    name = "|".join(DAYS)
+
+    def one():
+        if reader.take("(PH|SH)( [+-]\\d+ days?)?"):
+            return None, reader.last[0]
+        if not reader.take(f"({name})(?:-({name}))?"):
+            raise Unclear("not understood")
+        first = DAYS.index(reader.last[1])
+        last = DAYS.index(reader.last[2]) if reader.last[2] else first
+        days = {(first + i) % 7 for i in range((last - first) % 7 + 1)}
+        if not reader.take(r"\[([-\d,]+)\](?: ([+-]\d+) days?)?"):
+            return days, None
+        counts, offset = reader.last[1], int(reader.last[2] or 0)
+        weeks = {week for part in counts.split(",") for week in weeks_of_month(part)}
+        # each of the first four is there 12 times in a year
+        return {(day + offset) % 7 for day in days}, (f"[{counts}]{offset}", 12 * len(weeks) / 52)
+
+    rule.days = []
+    found, both = reader.list(one), []
+    if reader.take(f"(?={name})") and all(days is None for days, _ in found):
+        both = [days for days, _ in reader.list(one)]  # "PH Mo-Fr" are the holidays from Monday to Friday
+        if None in both:
+            raise Unclear("not understood")
+    for days, condition in found:
+        if days is None:
+            # the day after a holiday is a condition of its own
+            rule.parts[condition] = 0
+            rule.days += [(days, frozenset([condition])) for days in both or [ALL_DAYS]]
+        else:
+            rule.parts |= [condition] if condition else []
+            rule.days.append((days, frozenset(condition[:1] if condition else ())))
+
+
+def weeks_of_month(part):
+    found = re.fullmatch(r"(-?\d)(?:-(\d))?", part)
+    if not found:
+        raise Unclear("no such day")  # "Sa[48]"
+    first, last = found.groups()
+    return range(int(first), int(last or first) + 1)
+
+
+def read_times(reader, rule):
+    clock, sun = r"(\d\d):(\d\d)", r"\(?(?:dawn|sunrise|sunset|dusk)(?:[+-]\d\d:\d\d\))?"
+
+    def one():
+        if not reader.take(rf"(?:{clock}|{sun})(?:-(?:{clock}|{sun}))?(\+)?(/[\d:]+)?"):
+            raise Unclear("not understood")
+        hour, minute, end_hour, end_minute, more, interval = reader.last.groups()
+        text = reader.last[0]
+        if interval:
+            raise Unclear("points in time")
+        if re.search(sun, text):
+            rule.why = "sun"
+            return None
+        begin = int(hour) * 60 + int(minute)
+        if end_hour is None:
+            if not more:
+                raise Unclear("points in time")
+            rule.why = "open end"
+            return None
+        end = int(end_hour) * 60 + int(end_minute)
+        # "17:00+" isn't a time, but until 17:00 it is sure
+        rule.differs |= bool(more)
+        end = end if end > begin else end + DAY
+        if begin >= DAY or end > 2 * DAY or end - begin > DAY:
+            raise Unclear("not understood")  # "10:00-50:00"
+        return begin, end
+
+    times = sorted({time for time in reader.list(one) if time})
+    if any(b[0] < a[1] for a, b in itertools.pairwise(times)):
+        # "Sa 09:00-18:00; 10:00-16:00": somebody has forgotten to write Su
+        raise Unclear("contradiction")
+    rule.times, rule.all_day = times, False
+
+
+def read_rule(kind, text, today):
+    """`text` has a \\1 where a comment was"""
+    reader, rule = Reader(text), Rule(kind)
+    always, condition = bool(reader.take("24/7 ?")), None
+    if reader.take(rf"(?=\d{{4}}(?!\d|:\d)|easter|{'|'.join(MONTHS)})"):
+        dates, rule.dates = Dates(reader, today), set()
+        found = reader.list(dates.read)
+        some = [days for days, in_some_years in found if in_some_years]
+        rule.dates = set().union(*(days for days, _ in found))
+        if some:
+            condition = f"years {text}", len(set().union(*some)) / len(YEAR_DAYS)
+        rule.differs |= dates.moves
+    if reader.take(r"week (\d\d)(?:-(\d\d))?(?:/(\d+))?((?:,\d\d(?:-\d\d)?(?:/\d+)?)*) ?"):
+        first, last, step, more = reader.last.groups()
+        # the weeks of a list are only counted roughly
+        count = (int(last or first) - int(first) + 1) / max(int(step or 1), 1) + 53 * bool(more)
+        condition = f"week {text}", count / 52
+    has_days = rule.dates is not None or condition is not None
+    if reader.take("\1:"):
+        rule.state, rule.why = "unknown", "comment"  # "summer": it doesn't say when that is
+    reader.take(": ?")
+    if reader.take(f"(?={'|'.join(DAYS)}|PH|SH)"):
+        read_days(reader, rule)
+        has_days = True
+    if reader.take(r"(?=[\d(]|dawn|sun|dusk)"):
+        read_times(reader, rule)
+    if condition:
+        rule.parts |= [condition]
+        rule.days = [(days, others | {condition[0]}) for days, others in rule.days]
+    state = reader.last[1] if reader.take("(open|closed|off|unknown) ?") else None
+    comment = reader.take("\1")
+    if reader.at != len(text):
+        raise Unclear("not understood")
+    if state in ("closed", "off"):
+        rule.state = "closed"
+    elif state == "unknown" or comment and not state:
+        rule.state, rule.why = "unknown", "comment"
+    elif state == "open":
+        # what the comment says isn't in the value
+        rule.differs |= bool(comment)
+    elif rule.all_day and not always:
+        # "Mo-Fr" would be day and night, but nearly nobody means that
+        rule.times, rule.why = [], rule.why or "no times"
+    return rule, has_days
+
+
+def read_rules(text, today):
+    """`text` is what KOpeningHours has made of it"""
+    text = re.sub('"[^"]*"', "\1", text)
+    parts = re.split(r"(; |, | \|\| )", text)
+    kinds = [""] + [separator.strip().replace(";", "") for separator in parts[1::2]]
+    rules = []
+    for kind, part in zip(kinds, parts[::2]):
+        rule, has_days = read_rule(kind, part, today)
+        if kind == "," and not has_days and not rule.all_day:
+            # 'Mo-Fr 09:00-12:00, 14:00-16:00 "by appointment"' doesn't mean that it is open on Sunday afternoon
+            rule.take_days_of(rules[-1])
+        rules.append(rule)
+    return rules
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# From the rules to the value
+
+
+def without(times, others):
+    """The times that aren't in others"""
+    for begin, end in others:
+        times = [part for a, b in times for part in ((a, min(b, begin)), (max(a, end), b)) if part[0] < part[1]]
+    return times
+
+
+class Day:
+    """What the rules say about a day. The later ones count more."""
+
+    def __init__(self, rules, date, weekday, fulfilled=frozenset()):
+        """:param fulfilled: the conditions that are"""
+        self.times = []
+        self.why = None  # why they aren't known
+        self.is_closed = False  # a rule says so
+        self.differs = False  # something was left out
+        for rule in rules:
+            if rule.is_for(date, weekday, fulfilled):
+                self._add(rule)
+        self.times.sort()
+
+    def _add(self, rule):
+        if rule.state == "closed":
+            if rule.all_day:
+                self.times, self.why, self.is_closed = [], None, True
+            else:
+                self.times, self.why = without(self.times, rule.times), rule.why or self.why
+        elif rule.kind == "||":
+            # for the times that the others say nothing about
+            if rule.state == "unknown":
+                self.differs = True
+            elif not self.is_closed:
+                self._open(rule)
+        else:
+            if rule.kind == "":
+                self.times, self.why, self.differs = [], None, False
+            self.is_closed = False
+            if rule.state == "open":
+                self._open(rule)
+            else:
+                # Next to times that are sure it is only left out, like "17:00-19:00 by appointment"
+                self.times = [] if rule.all_day else without(self.times, rule.times)
+                self.why, self.differs = self.why if self.times else rule.why, True
+        self.differs |= rule.differs
+
+    def _open(self, rule):
+        self.times += without(rule.times, self.times)
+        if self.why == "comment" and rule.times and not rule.why:
+            self.why = None  # 'Su 10:30-11:00 "only for looking", 11:00-17:00', the comment is only left out
+        self.why = self.why or rule.why
+
+
+def join(ranges):
+    """The ranges of a week as Navit reads them: what touches is one, also over the end of the week"""
+    ret = []
+    for begin, end in sorted(ranges):
+        if ret and begin <= ret[-1][1]:
+            ret[-1][1] = max(ret[-1][1], end)
+        else:
+            ret.append([begin, end])
+    while len(ret) > 1 and ret[-1][1] >= ret[0][0] + WEEK:
+        ret[-1][1] = max(ret[-1][1], ret[0][1] + WEEK)
+        ret.pop(0)
+    if ret and ret[-1][1] - ret[-1][0] >= WEEK:
+        ret = [[0, WEEK]]
+    if len(ret) > MAX_RANGES:
+        raise Unclear("too long")
+    return ",".join(f"{begin}-{end}" for begin, end in ret)
+
+
+def seasons_of(weeks):
+    """`weeks`: [(first day of the year, day after the last one, ranges of the week)]"""
+    length = Counter()
+    for begin, end, ranges in weeks:
+        length[ranges] += end - begin
+    if len(length) == 1:
+        return [weeks[0][2] or "0101-1231:"]
+    normal = max(length, key=length.get)  # the first one if there are several
+    seasons = []
+    for begin, end, ranges in weeks:
+        if ranges == normal:
+            continue
+        if seasons and seasons[-1][1] == begin and seasons[-1][2] == ranges:
+            seasons[-1][1] = end
+        else:
+            seasons.append([begin, end, ranges])
+    if len(seasons) > 1 and seasons[0][0] == 0 and seasons[-1][1] == len(YEAR_DAYS) and seasons[0][2] == seasons[-1][2]:
+        seasons[-1][1] = seasons.pop(0)[1]  # over the end of the year
+    date = lambda day: "{:02}{:02}".format(*YEAR_DAYS[day])  # noqa: E731
+    # days that are in no season are closed
+    return ([normal] if normal else []) + [f"{date(a)}-{date(b - 1)}:{ranges}" for a, b, ranges in seasons]
+
+
+def has_12_hour_clock(rules, until_late):
+    """
+    "09:00-05:00" is a shop that closes at 17:00, but for a bar it can be true. "12:00-10:30" is never true.
+
+    :param until_late: whether it is a kind of place that is often open after midnight
+    """
+    for rule in rules:
+        for begin, end in rule.times:
+            if end > DAY and end - DAY // 2 > begin:  # with 12 hours less it would make sense as well
+                closes = end - DAY
+                if closes > LATEST and end - begin >= 17 * 60 or begin <= 13 * 60 and closes >= 60 and not until_late:
+                    return True
+    return False
+
+
+def has_forgotten_season(rules):
+    """
+    "Apr-Sep Mo-Fr 10:00-18:00; Sa 10:00-16:00": the last rule is for the whole year and replaces the ones before it, but
+    nearly everybody who writes this means April to September. It is the same with "Dec 25 off" before the normal hours.
+    """
+    has_dates = False
+    for rule in rules:
+        if rule.kind != "||":
+            has_dates |= rule.dates is not None
+            if has_dates and rule.dates is None and rule.state == "open" and any(not needed for _, needed in rule.days):
+                return True
+    return False
+
+
+def has_lost_night(rules, late):
+    """
+    "Mo-Th 10:00-24:00; Tu-Fr 00:00-00:30": the second rule is for the end of the nights, but it replaces the first one,
+    and Tuesday to Thursday would be closed at daytime.
+
+    :param late: how long after midnight a rule goes on
+    """
+    before = set()
+    for rule in rules:
+        if rule.state == "open" and rule.times:
+            days = {day for days, _ in rule.days for day in days}
+            if rule.kind == "" and rule.times[-1][1] <= LATEST and (late or days & before):
+                return True
+            before |= days
+    return False
+
+
+def value_of(rules, until_late):
+    count = len(rules)
+    rules = [rule for rule in rules if rule.dates != set()]  # without the ones for years that are over
+    if len(rules) < count and all(rule.state == "closed" for rule in rules):
+        raise Unclear("past years")
+    late = max([0, *(end - DAY for rule in rules if rule.state == "open" for _, end in rule.times)])
+    closed = [time for rule in rules if rule.state == "closed" and not rule.all_day for time in rule.times]
+    if any(begin < late or end > DAY for begin, end in closed):
+        # "Fr 18:00-02:00; Sa 00:00-02:00 off" is about hours of the day before, "24/7; 20:00-06:00 off" of the next one
+        raise Unclear("contradiction")
+    if has_12_hour_clock(rules, until_late):
+        raise Unclear("12-hour clock")
+    if has_forgotten_season(rules) or has_lost_night(rules, late):
+        raise Unclear("contradiction")
+    parts = dict(part for rule in rules for part in rule.parts.items())
+    cases = {conditions for rule in rules for _, conditions in rule.days if conditions}
+    # between two of these all days of the year are the same
+    borders = {0, len(YEAR_DAYS)}
+    for rule in rules:
+        if rule.dates is not None:
+            borders |= {day for day in range(1, len(YEAR_DAYS)) if (day in rule.dates) != (day - 1 in rule.dates)}
+
+    weeks, known, unknown, is_closed, differs = [], 0, Counter(), True, False
+    for begin, end in itertools.pairwise(sorted(borders)):
+        ranges = []
+        for weekday in range(7):
+            day = Day(rules, begin, weekday)
+            why, differs = day.why, differs or day.differs
+            for case in cases:
+                other = Day(rules, begin, weekday, case)
+                if (other.times, other.why) != (day.times, day.why):
+                    differs = True
+                    if min(parts[condition] for condition in case) > SOME:
+                        why = "only some days"
+            if why:
+                unknown[why] += end - begin
+            elif day.times:
+                known += end - begin
+                ranges += [((weekday * DAY + a) % WEEK, b - a) for a, b in day.times]
+            is_closed &= day.is_closed
+        weeks.append((begin, end, join([(begin, begin + length) for begin, length in ranges])))
+    days = known + unknown.total()
+    if unknown.total() > SOME * days or sum(unknown[why] for why in OPEN_FOR_SURE) > FEW * days:
+        raise Unclear(unknown.most_common(1)[0][0])
+    if not known and (differs or not is_closed):
+        raise Unclear("only some days")
+    seasons = seasons_of(weeks)
+    ret = "|".join(seasons) + "!" * bool(differs or unknown)
+    if len(ret) > MAX_VALUE or len(seasons) > MAX_SEASONS:
+        raise Unclear("too long")
+    return ret
+
+
+def make_evaluator(today):
+    from PyKOpeningHours import PyKOpeningHours as library
+
+    hours, error = library.OpeningHours(), library.Error
+    # What it can't calculate itself is no problem here, because these rules are left out
+    readable = (error.NoError, error.MissingRegion, error.MissingLocation, error.UnsupportedFeature)
+
+    def value(text, until_late):
+        if len(text) > MAX_TEXT or not text.isprintable():
+            raise Unclear("too long" if len(text) > MAX_TEXT else "not understood")
+        hours.setExpression(text)
+        result = hours.error()
+        if result == error.IncompatibleMode:
+            raise Unclear("points in time")
+        if result not in readable:
+            raise Unclear("not understood")
+        return value_of(read_rules(hours.normalizedExpression(), today), until_late)
+
+    return value
+
+
+def main(date):
+    value = make_evaluator(datetime.datetime.strptime(date, "%Y%m%d").date())
+    value("24/7", False)  # so that everything is loaded
+    # whoever needs too much memory gets an error, and whoever needs too long ends the program
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    for line in sys.stdin:
+        signal.setitimer(signal.ITIMER_PROF, SECONDS)
+        try:
+            result = value(*json.loads(line)), ""
+        except Unclear as reason:
+            result = None, str(reason)
+        except (UnicodeError, MemoryError):
+            result = None, "not understood"
+        except Exception as error:  # noqa: BLE001
+            # A fault in this file. One strange text of a stranger isn't worth stopping a build of hours for it.
+            result = None, f"fault: {type(error).__name__}"
+            print(f"{line.strip()}: {error!r}", file=sys.stderr)
+        signal.setitimer(signal.ITIMER_PROF, 0)
+        print(json.dumps(result), flush=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+def run(texts, date):
+    """Returns the results of the program until it ended, and whether something has killed it"""
+    results, finished = [], threading.Event()
+
+    def watch(process):
+        """The program stops itself, but it can't if something is wrong with the timers of the system"""
+        before = -1
+        while not finished.wait(STANDSTILL):
+            if len(results) == before:
+                process.kill()
+            before = len(results)
+
+    with tempfile.TemporaryFile("w+", encoding="ascii") as source:
+        source.writelines(json.dumps(text) + "\n" for text in texts)
+        source.seek(0)
+        command = [sys.executable, *COMMAND, date]
+        with subprocess.Popen(command, stdin=source, stdout=subprocess.PIPE, encoding="ascii") as process:
+            threading.Thread(target=watch, args=(process,), daemon=True).start()
+            try:
+                results.extend(tuple(json.loads(line)) for line in process.stdout if line.endswith("\n"))
+            finally:
+                finished.set()
+    if process.returncode > 0 or process.returncode == 0 and len(results) != len(texts):
+        raise SystemExit("The opening hours can't be evaluated")
+    return results, process.returncode < 0
+
+
+def evaluate(texts, date):
+    """
+    Evaluates all texts in one process of this program. If it ends, the text that it was busy with is left out, and a
+    new process goes on.
+
+    :param texts: pairs of a text and whether it is a kind of place that is often open after midnight
+    :param date: of the data, YYYYMMDD
+    :return: {pair: (value or None, why there is none)}
+    """
+    ret, rest = {}, list(dict.fromkeys(texts))
+    for _ in range(MAX_KILLED):
+        results, is_killed = run(rest, date)
+        ret |= zip(rest, results)
+        if not is_killed:
+            return ret
+        rest = rest[len(results) :]
+        if rest:
+            ret[rest.pop(0)] = None, "too slow"
+    raise SystemExit(f"The evaluation of the opening hours was killed {MAX_KILLED} times")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
