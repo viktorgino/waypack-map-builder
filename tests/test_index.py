@@ -190,7 +190,7 @@ class Index(unittest.TestCase):
         self.assertEqual(1, len(self.find("cafe testford", 2)))
         self.assertEqual(1, len(self.find("m99 j5", 2)))
         details = self.rows("select meta.value, detail.value from detail join meta on meta.key = 'detail.' || detail.key")
-        self.assertEqual({("phone", "1"), ("opening_hours", "24/7"), ("access", "private")}, set(details))
+        self.assertEqual({("phone", "1"), ("opening_hours", "24/7"), ("hours", "0-10080"), ("access", "private")}, set(details))
 
 
 if __name__ == "__main__":

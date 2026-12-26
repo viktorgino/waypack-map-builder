@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy
 import shapely
 
-from waypack import house_list, kinds, normaliser, regions
+from waypack import hours, house_list, kinds, normaliser, regions
 from waypack.normaliser import normalised
 from waypack.projection import metres, project, project_line, scale
 from waypack.shapes import Relations, inner_point, main_part, mercator_area, nearest_to_middle
@@ -741,6 +741,24 @@ def write_postcodes(writer, houses, places, pattern):
     return len(done)
 
 
+def add_hours(rows, build):
+    """Adds the evaluated opening hours, and prints for which there are none"""
+    places = [(row, (row["details"]["opening_hours"], row["tag"] in kinds.UNTIL_LATE))
+              for row in rows if "opening_hours" in row["details"]]  # fmt: skip
+    # The first digits of the build are the date of the data. The result may not depend on the day of the build.
+    results = hours.evaluate(sorted({text for _, text in places}), build[:8])
+    left_out, differ = Counter(), 0
+    for row, text in places:
+        value, why = results[text]
+        if value:
+            row["details"]["hours"] = value
+            differ += value.endswith("!")
+        else:
+            left_out[why] += 1
+    print(f"opening hours: {len(places) - left_out.total()} of {len(places)} are evaluated, {differ} of these may differ "
+          f"on some days. Without: {dict(left_out.most_common())}")  # fmt: skip
+
+
 def write_pois(writer, pois, streets, places, houses):
     # addr:street, or addr:place for a square or an industrial estate
     address = {house[1] * 4 + OSM[house[0]]: house[3] for house in houses if house[2]}
@@ -787,6 +805,7 @@ def main(region_id, build, source, result):
           f"{streets.known_already} are there already, {streets.without_street} have none near them")  # fmt: skip
     pois = PointsOfInterest(objects, relation_pois, places, outline, region)
     print(f"{len(pois.rows)} points of interest")
+    add_hours(pois.rows, build)
 
     writer = Writer(result, region)
     write_places(writer, areas, places)
