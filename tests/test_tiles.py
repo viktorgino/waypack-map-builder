@@ -41,6 +41,11 @@ class Profile(unittest.TestCase):
             cls.features = [(pmtiles.tile_zxy(entry.tile), feature)
                             for entry in archive.entries for feature in vector_tile.features(archive.tile(entry))]  # fmt: skip
 
+    def tags(self, kind, level=14):
+        found = [feature.tags for tile, feature in self.features
+                 if tile[0] == level and feature.tags["type"].startswith(kind)]  # fmt: skip
+        return [dict(tags) for tags in sorted({tuple(sorted(tags.items())) for tags in found})]
+
     def test_no_borders_on_water(self):
         """Only the one on land is there, which ends at 54.11 degrees"""
         borders = [(tile, feature) for tile, feature in self.features if feature.tags["type"] == "border_country"]
@@ -48,6 +53,16 @@ class Profile(unittest.TestCase):
         ends = [position_in(tile, x, y, feature.extent)[0] for tile, feature in borders if tile[0] == 14
                 for line in vector_tile.lines(feature) for x, y in line]  # fmt: skip
         self.assertAlmostEqual(54_110_000, max(ends), delta=20)
+
+    def test_names(self):
+        """In the languages of the region, if they are different"""
+        [town] = self.tags("town_label")
+        self.assertEqual({"type": "town_label_2e4", "name": "Testford", "name:gv": "Balley Prowal"}, town)
+        [street] = self.tags("street_4")
+        self.assertEqual(("Test Road", "Raad Prowal"), (street["name"], street["name:gv"]))
+        # no names at the levels where levels.txt has none
+        [street] = self.tags("street_4", 8)
+        self.assertEqual({"type"}, set(street))
 
 
 if __name__ == "__main__":

@@ -41,7 +41,8 @@ KNOWN_ADDRESS = 300
 LABEL = 200
 FIRST_HITS = 10
 RARE = 20  # so few lines of a type can all be too short for the next level
-# Other names that somebody can look for
+SAME_POINT = 1  # metre, between a node and its label
+# These are only for the search, and only the languages of the region are on the map as well
 SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")
 
 
@@ -373,7 +374,7 @@ def is_in(feature, x, y):
     return sum(shapely.contains_xy(shapely.make_valid(ring), x, y) for ring in rings) % 2 == 1
 
 
-def check_map(checks, search, archive, inside):
+def check_map(checks, search, archive, inside, places, region):
     """
     The labels are places of the index, and each type is at the levels that levels.txt promises
 
@@ -389,9 +390,10 @@ def check_map(checks, search, archive, inside):
                 x, y = vector_tile.lines(feature)[0][0]
                 # the point of an area can also be in the tile next to it, which readers have to ignore
                 if 0 <= x < feature.extent and 0 <= y < feature.extent:
-                    labels.append((name, position_in(pmtiles.tile_zxy(entry.tile), x, y, feature.extent)))
+                    labels.append((name, position_in(pmtiles.tile_zxy(entry.tile), x, y, feature.extent), feature.tags))
+    check_languages(checks, labels, places, region)
     labels = [label for label, is_inside in zip(labels, inside([label[1] for label in labels])) if is_inside]
-    wrong = [name for name, position in labels
+    wrong = [name for name, position, _ in labels
              if not any(metres(search.positions[i], position) < LABEL for i in search.places.get(name, ()))]  # fmt: skip
     checks.result("labels of the map are in the index", wrong, len(labels))
 
@@ -410,6 +412,26 @@ def check_map(checks, search, archive, inside):
     wrong = [f"{what}{kind} at level {level}" for kind, level, table, what in promises if not table[kind, level]]
     checks.result("types are at the levels that levels.txt promises", wrong, len(promises))
     return found
+
+
+def check_languages(checks, labels, places, region):
+    """The labels have the names in the languages of the region, if they differ from the one on site"""
+    by_name = defaultdict(list)
+    for name, position, tags in labels:
+        by_name[name].append((position, tags))
+    wrong, total = [], 0
+    for kind, osm, tags, positions in places:
+        if kind != "n":
+            continue
+        for position, shown in by_name.get(tags.get("name"), ()):
+            if metres(position, positions[0]) > SAME_POINT:
+                continue
+            for key in region.shown_names:
+                expected = tags.get(key) if tags.get(key) != tags["name"] else None
+                total += expected is not None or key in shown
+                if shown.get(key) != expected:
+                    wrong.append(f"{tags['name']} has the {key} {shown.get(key)} instead of {expected}")
+    checks.result("labels of the map have their names in the languages of the region", wrong, total)
 
 
 def check_counts(checks, search, found, region, extract, downloads, result):
@@ -570,7 +592,7 @@ def main(region_id, extract, package, downloads, result):
     check_addresses(checks, search, inside, addresses)
     check_known(checks, search, known)
     archive = pmtiles.Archive(package / PARTS["tiles"])
-    found = check_map(checks, search, archive, inside)
+    found = check_map(checks, search, archive, inside, places, region)
     check_counts(checks, search, found, region, extract, downloads, Path(result))
     check_sea(checks, archive, known)
     check_routes(checks, package / PARTS["routing"], region, known)

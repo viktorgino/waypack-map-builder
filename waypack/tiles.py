@@ -108,7 +108,8 @@ def main(region_id, extract, sea, sea_in_pieces, work, result):
     subprocess.run(
         ["tilemaker", "--input", extract, "--output", raw, "--config", config, "--process", PROFILE / "tiles.lua",
          "--store", store, "--threads", "1", "--quiet"],
-        env=os.environ | {"WAYPACK_PROFILE": str(PROFILE)}, check=True)  # fmt: skip
+        env=os.environ | {"WAYPACK_PROFILE": str(PROFILE), "WAYPACK_LANGUAGES": " ".join(region.shown_languages)},
+        check=True)  # fmt: skip
 
     # Tilemaker writes the tiles in another order than the format wants
     archive = pmtiles.Archive(raw)

@@ -28,9 +28,14 @@ class Region:
     parent: str | None = None  # the group above it in the list, if there is one
 
     @property
+    def shown_languages(self):
+        """The languages in which the map has names. Everybody can read the English ones."""
+        return list(dict.fromkeys([*self.languages, "en"]))
+
+    @property
     def shown_names(self):
         """The tags with the names that somebody in the region uses, after `name`"""
-        return [f"name:{language}" for language in dict.fromkeys([*self.languages, "en"])]
+        return [f"name:{language}" for language in self.shown_languages]
 
     @property
     def folder(self):

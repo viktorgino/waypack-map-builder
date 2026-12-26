@@ -17,6 +17,11 @@ local MIN_BUILDING = 2
 local OVERVIEW = 8
 local MIN_AREA_OVERVIEW = 6
 local MAX_ZOOM = 14
+-- The tags with names in the languages of the region
+local OTHER_NAMES = {}
+for language in (os.getenv("WAYPACK_LANGUAGES") or ""):gmatch("%S+") do
+	table.insert(OTHER_NAMES, "name:" .. language)
+end
 -- Navit uses the next one for the zooms between these. Tiles for each zoom would nearly double the size of the map.
 -- They have to be the same as in waypack/tiles.py.
 local LEVELS = { 14, 12, 10, 8, 6, 4, 2, 0 }
@@ -151,7 +156,13 @@ local function meters(value)
 end
 
 local function write_name(item, level)
-	if item.name_zoom and level >= item.name_zoom then text("name", Find("name")) end
+	if not item.name_zoom or level < item.name_zoom then return end
+	local name = Find("name")
+	text("name", name)
+	for _, key in ipairs(OTHER_NAMES) do
+		local other = Find(key)
+		if other ~= name then text(key, other) end
+	end
 end
 
 -- Whether an area is large enough for a level. One pixel is a unit of the map at zoom 14, which is 0.62 m in Wales.
