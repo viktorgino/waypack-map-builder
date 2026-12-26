@@ -1,7 +1,7 @@
 """Makes the Waypack of a region from an extract of OpenStreetMap: tiles, search index, routes and manifest.
 
     python3 -m waypack.build <region id> <extract.osm.pbf> <output folder> [--water <file>] [--number <1-99>]
-                             [--keep]
+                             [--replace] [--keep]
 
     <output>/<region>/<build>-car/          the package as Navit opens it
     <output>/<region>/<build>-download/     the same for a server, compressed
@@ -144,6 +144,7 @@ def parse_arguments():
     parser.add_argument("output", type=Path, help="folder for all packages")
     parser.add_argument("--water", type=Path, help="water-polygons-split-4326.zip, if it is there already")
     parser.add_argument("--number", type=int, default=1, help="for another build of the same data, from 1 on")
+    parser.add_argument("--replace", action="store_true", help="delete a finished build with the same number first")
     parser.add_argument("--keep", action="store_true", help="don't delete the work folder")
     return parser.parse_args()
 
@@ -160,7 +161,7 @@ def make(region, extract, osm_time, build, folder, arguments):
     package, downloads, work, report, counts = (
         folder / f"{build}-{name}" for name in (VARIANT, "download", "work", "report.json", "counts.json")
     )
-    if package.exists():
+    if package.exists() and not arguments.replace:
         raise SystemExit(f"{package} is there already. A finished build is never changed, --number makes another one.")
     water = arguments.water or arguments.output.resolve() / "cache" / "water-polygons-split-4326.zip"
     if not arguments.water:
@@ -171,6 +172,12 @@ def make(region, extract, osm_time, build, folder, arguments):
     device, load = work / "package", work / "download"
     for path in (device, load):
         path.mkdir(parents=True)
+    if package.exists():
+        # it loses its name at once, so that nobody finds a half of it if this is interrupted
+        package.rename(work / "replaced")
+        shutil.rmtree(work / "replaced")
+    for path in (report, counts):
+        path.unlink(missing_ok=True)
     print(f"{region.name['en']}, build {build}, data of {osm_time}", flush=True)
     inputs = {path.name: sha256(path) for path in (extract, water)}
 

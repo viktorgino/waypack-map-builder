@@ -56,8 +56,9 @@ class Folders(unittest.TestCase):
         self.water.write_text("water")
         self.output = self.folder / "out" / "gb-wls"
 
-    def build(self, steps=Steps):
-        command = ["build-region", "gb-wls", str(self.extract), str(self.folder / "out"), "--water", str(self.water)]
+    def build(self, steps=Steps, *options):
+        command = ["build-region", "gb-wls", str(self.extract), str(self.folder / "out"), "--water", str(self.water),
+                   *options]  # fmt: skip
         text = io.StringIO()
         with (mock.patch.object(build, "Steps", steps), mock.patch.object(sys, "argv", command),
               mock.patch.object(build, "time_of", lambda _: "2026-11-01T21:21:36Z"),
@@ -73,6 +74,22 @@ class Folders(unittest.TestCase):
         self.assertEqual(["car", "counts.json", "download", "report.json"], self.names())
         with self.assertRaisesRegex(SystemExit, "is there already"):
             self.build()
+
+    def test_replace(self):
+        self.build()
+        old = self.output / "2026110101-car" / "old"
+        old.touch()
+        with build.lock(self.output / ".lock"):
+            with self.assertRaisesRegex(SystemExit, "Another build"):
+                self.build(Steps, "--replace")
+        self.assertTrue(old.exists())  # the other build still needs its files
+        self.build(Steps, "--replace")
+        self.assertFalse(old.exists())
+        self.assertEqual(["car", "counts.json", "download", "report.json"], self.names())
+        # nothing of the old one is left if the new one is bad
+        with self.assertRaisesRegex(SystemExit, "check_content failed"):
+            self.build(type("Fails", (Steps,), {"fails": "check_content"}), "--replace")
+        self.assertEqual(["work"], self.names())
 
     def test_failed_check(self):
         with self.assertRaisesRegex(SystemExit, "check_content failed"):

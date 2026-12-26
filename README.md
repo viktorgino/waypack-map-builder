@@ -34,7 +34,7 @@ The first run also makes the container image, and loads the [water polygons](htt
 | `out/gb-wls/<build>-counts.json` | How many things of each kind are in the map, see [Regions](#regions) |
 | `out/gb-wls/<build>-work/` | Only if something went wrong, for looking at it. The next run deletes it |
 
-The build is the date of the data and two more digits. **A folder that ends with `-car` was checked completely.** If a check fails there is none, and the messages say why. A finished build is never changed; `--number 2` makes another one from the same data. Only one build of a region can run at a time.
+The build is the date of the data and two more digits. **A folder that ends with `-car` was checked completely.** If a check fails there is none, and the messages say why. A finished build is never changed; `--number 2` makes another one from the same data, and `--replace` deletes the old one first. Only one build of a region can run at a time.
 
 If the water polygons are there already, `--water <file>` uses them instead of loading them. When this repository has changed, the next run makes a new image and the old one stays on the disk; `podman image prune` deletes the ones that nobody uses.
 

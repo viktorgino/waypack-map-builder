@@ -12,7 +12,6 @@ output=${1:-$here/out}
 # Geofabrik deletes the files of single days after a while, but it keeps the ones of the 1st of January.
 extract=isle-of-man-260101.osm.pbf
 checksum=be51895f2fc20bae126140a366106ced595ddd052d8f063bf04de2be0a20a323
-build=2026010101
 # the date of the data, so that the manifest is always the same, too
 export SOURCE_DATE_EPOCH=1767302490
 
@@ -30,8 +29,5 @@ engine=$("$here/make-image")
 "$engine" run --rm --network none --entrypoint python3 waypack-map-builder \
     -m unittest discover --start-directory /opt/waypack/tests --buffer
 
-for name in car download work report.json counts.json; do
-    rm -rf "$output/im/$build-$name"
-done
 # The sea around the island, cut out of the water polygons of the whole world by waypack/water_part.py
-"$here/build-region" im "$here/cache/$extract" "$output" --water "$here/tests/isle-of-man/water-polygons.zip"
+"$here/build-region" im "$here/cache/$extract" "$output" --water "$here/tests/isle-of-man/water-polygons.zip" --replace
