@@ -7,6 +7,7 @@ The last file is a result: how much of everything there is, for comparing the ne
 All checks are run, and any that fails stops the build.
 """
 
+import datetime
 import json
 import math
 import random
@@ -22,7 +23,7 @@ from pathlib import Path
 import numpy
 import shapely
 
-from waypack import counts, house_list, normaliser, pmtiles, regions, vector_tile
+from waypack import counts, house_list, normaliser, pmtiles, regions, vector_tile, week
 from waypack.check_package import open_search
 from waypack.normaliser import normalised
 from waypack.package import DOWNLOADS, PARTS
@@ -73,6 +74,12 @@ class Search:
             for name in filter(None, map(str.strip, names.split(";"))):
                 self.places[name].append(row)
         self.positions = {i: (lat, lng) for i, lat, lng in self.db.execute("select id, lat, lng from place")}
+
+    def details(self, key):
+        """[(name, position, value)] of the points of interest that have a detail"""
+        sql = ("select poi.name, lat, lng, detail.value from detail join meta on meta.key = 'detail.' || detail.key "
+               "join poi on poi.id = detail.poi where meta.value = ?")  # fmt: skip
+        return [(name, (lat, lng), value) for name, lat, lng, value in self.db.execute(sql, (key,))]
 
     def rows(self, text, kind, more="", limit=-1):
         query = " ".join(f'"{word}"' for word in normaliser.words(text))
@@ -434,6 +441,31 @@ def check_languages(checks, labels, places, region):
     checks.result("labels of the map have their names in the languages of the region", wrong, total)
 
 
+def check_hours(checks, search, known):
+    """Most opening hours are evaluated, and places whose hours are known from another source are open when they say so"""
+    texts, values = (search.details(key) for key in ("opening_hours", "hours"))
+    share = len(values) / max(len(texts), 1)
+    wrong = [f"only {share:.1%}, at least {known['share']:.0%} have to be"] if share < known["share"] else []
+    checks.result(f"opening hours are evaluated ({share:.1%})", wrong, 1)
+
+    wrong, total = [], 0
+    # [name, latitude, longitude, opening_hours of OpenStreetMap, {moment by the clock of the place: open or closed}]
+    for name, lat, lng, text, moments in known["places"]:
+        position = round(lat * 1e6), round(lng * 1e6)
+        near = lambda rows: [v for n, p, v in rows if n == name and metres(p, position) < KNOWN_ADDRESS]  # noqa: E731
+        # A shop can have other hours by now. Only the way from this text to its value is checked.
+        if near(texts) != [text]:
+            print(f"       {name} isn't checked, its opening hours in OpenStreetMap are {near(texts) or 'gone'} now")
+            continue
+        total += 1
+        value = "".join(near(values))
+        for moment, expected in moments.items():
+            if not value or week.is_open(value, datetime.datetime.fromisoformat(moment)) != (expected == "open"):
+                wrong.append(f"{name} isn't {expected} at {moment}: {text} became {value or 'nothing'}")
+                break
+    checks.result("known places are open at the right time", wrong, total)
+
+
 def check_counts(checks, search, found, region, extract, downloads, result):
     """Nothing got lost since the extract, nor since an earlier build"""
     houses = sum(len(search.houses(street)[1]) for (street,) in search.db.execute("select street from house"))
@@ -593,6 +625,7 @@ def main(region_id, extract, package, downloads, result):
     check_known(checks, search, known)
     archive = pmtiles.Archive(package / PARTS["tiles"])
     found = check_map(checks, search, archive, inside, places, region)
+    check_hours(checks, search, known["hours"])
     check_counts(checks, search, found, region, extract, downloads, Path(result))
     check_sea(checks, archive, known)
     check_routes(checks, package / PARTS["routing"], region, known)

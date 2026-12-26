@@ -46,6 +46,18 @@
     ["27", "Michael Street", "Peel", 54.2215, -4.694],
     ["67", "Strand Street", "Douglas", 54.15, -4.4775]
   ],
+  "hours": {
+    "source": "The websites of the places on 26 December 2026: manxnationalheritage.im, tesco.com (Lake Road, Douglas)",
+    "share": 0.85,
+    "places": [
+      ["Manx Museum", 54.1542, -4.4813, "Mo-Su 09:30-16:30",
+       {"2027-03-01T09:29": "closed", "2027-03-01T09:30": "open", "2027-03-07T16:29": "open",
+        "2027-03-07T16:30": "closed"}],
+      ["Tesco", 54.1472, -4.4878, "Mo-Sa 08:00-23:00; Su 09:00-18:00",
+       {"2027-03-01T07:59": "closed", "2027-03-06T22:59": "open", "2027-03-07T08:30": "closed",
+        "2027-03-07T17:59": "open", "2027-03-07T18:00": "closed"}]
+    ]
+  },
   "routes": [
     ["Ramsey Hairpin - Governor's Bridge", 54.3136, -4.3836, 54.1719, -4.4683, 20.5],
     ["Quarterbridge - Ballacraine", 54.1558, -4.5017, 54.2028, -4.6261, 10.3],
