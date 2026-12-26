@@ -45,6 +45,8 @@ IN_THE_TILES = {
 IN_THE_INDEX = ("amenity=pub", "amenity=school", "amenity=place_of_worship", "amenity=fuel", "amenity=parking",
                 "shop=supermarket", "tourism=hotel")  # fmt: skip
 TABLES = ("area", "place", "street", "street_way", "house", "house_cell", "postcode", "poi", "detail", "name")
+# Details that index.py has calculated, and the ones of them that count once more
+CALCULATED = {"opening_hours": "*", "hours": "*", "hours that may differ": "*!", "plugs": "*", "plugs with a power": "*:*"}
 
 
 class TileCounts:
@@ -63,7 +65,12 @@ class TileCounts:
 
 
 def of_index(db):
-    return {table: db.execute(f"select count(*) from {table}").fetchone()[0] for table in TABLES}
+    ret = {table: db.execute(f"select count(*) from {table}").fetchone()[0] for table in TABLES}
+    query = ("select count(*) from detail join meta on meta.key = 'detail.' || detail.key "
+             "where meta.value = ? and detail.value glob ?")  # fmt: skip
+    for name, form in CALCULATED.items():
+        ret[name] = db.execute(query, (name.split(" ")[0], form)).fetchone()[0]
+    return ret
 
 
 def of_extract(extract):
