@@ -36,7 +36,14 @@ The first run also makes the container image, and loads the [water polygons](htt
 
 The build is the date of the data and two more digits. **A folder that ends with `-car` was checked completely.** If a check fails there is none, and the messages say why. A finished build is never changed; `--number 2` makes another one from the same data, and `--replace` deletes the old one first. Only one build of a region can run at a time.
 
-If the water polygons are there already, `--water <file>` uses them instead of loading them. When this repository has changed, the next run makes a new image and the old one stays on the disk; `podman image prune` deletes the ones that nobody uses.
+If the water polygons are there already, `--water <file>` uses them instead of loading them.
+
+**Old images:** when this repository has changed, the next run makes a new image, and the old one stays on the disk. `podman image prune` deletes the ones without a name. If `Dockerfile` has changed, the old programs have a name as well, 0.5 GB for each version:
+
+```sh
+podman images localhost/waypack-programs                # the newest one is the first
+podman rmi localhost/waypack-programs:<tag of an old one>
+```
 
 The map only works with a version of Navit that knows the format `waypack`.
 
@@ -112,7 +119,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 | `check_package` | Checks the files like an app has to do before it opens them |
 | `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties and routes, the sea, how much there is of everything, the size |
 
-What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it.
+What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different.
 
 **Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well. Tilemaker and Valhalla only get one thread for this, with several the results were different.
 
