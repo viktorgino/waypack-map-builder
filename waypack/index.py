@@ -60,6 +60,20 @@ NO_ROAD = {"proposed", "planned", "abandoned", "disused", "razed", "no"}
 # The entrance is more often on the larger road than in the lane behind the house: metres that the others seem farther
 MINOR = {"service": 20, "pedestrian": 5, "residential": 10, "unclassified": 10, "living_street": 10}
 
+# These details are only taken for some kinds. The others have them as well, but nobody would look for them.
+SOME_DETAILS = {
+    "access": {"amenity=parking", "amenity=toilets", "amenity=charging_station"},
+    "charge": {"amenity=parking", "amenity=charging_station"},
+    "maxstay": {"amenity=parking", "amenity=charging_station"},
+    # "no" is a charger for bicycles
+    "motorcar": {"amenity=charging_station"},
+    "network": {"amenity=charging_station"},
+    "payment:contactless": {"amenity=charging_station"},
+}
+# Many more are in use, but only by one or two mappers each
+FUELS = {"diesel", "HGV_diesel", "GTL_diesel", "octane_91", "octane_95", "octane_97", "octane_98", "octane_99",
+         "octane_100", "e5", "e10", "e85", "biodiesel", "lpg", "cng", "lng", "h35", "h70", "adblue"}  # fmt: skip
+
 OTHER_NAMES = {"alt_name", "old_name", "short_name", "loc_name", "official_name", "int_name"}
 NUMBER_AS_NAME = re.compile(r"[A-Z]{1,3} \d{1,4}")
 
@@ -531,14 +545,19 @@ class PointsOfInterest:
                    street=None, city=None, words=[])  # fmt: skip
         return row | more
 
-    def _row(self, poi, tag):
-        details = {}
-        for key, value in poi["details"].items():
+    @staticmethod
+    def _is_detail(tag, key, value):
+        group, _, name = key.partition(":")
+        if group == "socket":
             # which sockets a charger has, but not the notes about them
-            if not key.startswith("socket:") or re.fullmatch(r"socket:(?!type$)[a-z0-9_]+(:output)?", key):
-                details[key.replace("contact:", "")] = value
-        if tag in ("amenity=parking", "amenity=toilets", "amenity=charging_station") and poi["tags"].get("access"):
-            details["access"] = poi["tags"]["access"]
+            return re.fullmatch(r"(?!type$)[a-z0-9_]+(:output)?", name)
+        if group == "fuel":
+            return tag == "amenity=fuel" and name in FUELS and value in ("yes", "no")
+        return key not in SOME_DETAILS or tag in SOME_DETAILS[key]
+
+    def _row(self, poi, tag):
+        found = poi["details"] | {key: poi["tags"][key] for key in ("access",) if key in poi["tags"]}
+        details = {key.replace("contact:", ""): found[key] for key in found if self._is_detail(tag, key, found[key])}
         name = poi["names"].get("name")
         return self._make(
             poi["osm"] * 4 + OSM[poi["kind"]], name, poi["names"], self._types.of(tag, poi["tags"]), tag,

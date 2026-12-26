@@ -24,7 +24,10 @@ POI_KEYS = ("amenity", "shop", "tourism", "leisure", "office", "historic", "rail
 # index.py needs these as well to choose what something is
 MORE_KEYS = ("religion", "cuisine", "ele", "station", "usage", "abandoned", "disused", "access")
 DETAIL_KEYS = ("opening_hours", "website", "contact:website", "phone", "contact:phone", "fee", "wheelchair", "capacity",
-               "operator", "brand", "cuisine")  # fmt: skip
+               "operator", "brand", "cuisine",
+               "network", "motorcar", "charge", "maxstay", "payment:contactless")  # fmt: skip
+# all tags that begin with these
+DETAIL_GROUPS = ("socket:", "fuel:")
 ADDRESS_KEYS = ("addr:housenumber", "addr:postcode")
 NAME_KEYS = {"name", "alt_name", "old_name", "short_name", "loc_name", "official_name", "int_name"}
 # these are useful without a name and without an address
@@ -80,7 +83,7 @@ def poi_of(kind, osm, tags, names, position):
         tags={key: tags.get(key) for key in POI_KEYS + MORE_KEYS if tags.get(key)},
         position=position,
         details={key: tags.get(key) for key in DETAIL_KEYS if tags.get(key)}
-        | {tag.k: tag.v for tag in tags if tag.k.startswith("socket:")},
+        | {tag.k: tag.v for tag in tags if tag.k.startswith(DETAIL_GROUPS)},
         house=tags.get("addr:housenumber"),
         street=tags.get("addr:street"),
         city=tags.get("addr:city"),

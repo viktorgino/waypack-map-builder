@@ -92,6 +92,9 @@ def village():
     data.way([(700, 0), (700, 3)], highway="residential", name="Lonely Road")  # 78 km to the nearest place
     data.node(1, 0.4, amenity="cafe", name="Café Test", phone="1", opening_hours="24/7")
     data.node(1, 0.5, shop="vacant", name="Gone")
+    data.node(1, 0.6, amenity="charging_station", socket__type2="2", socket__type2__output="22kW", socket__type2__note="x",
+              motorcar="yes", charge="0.50 GBP/kWh", fuel__diesel="no")  # fmt: skip
+    data.node(-1, 0.3, amenity="fuel", fuel__diesel="yes", fuel__other="yes", charge="1", opening_hours="sunrise-sunset")
     data.node(-2, 0.3, amenity="parking", access="private")
     data.way([(20, -5), (20, 0)], highway="motorway", ref="M99")
     exits = data.node(20, 0, highway="motorway_junction", ref="5", name="Test Cross")
@@ -184,13 +187,25 @@ class Index(unittest.TestCase):
                           "left join street on street.id = street order by tag")  # fmt: skip
         self.assertEqual([
             ("Café Test", "poi_cafe", "amenity=cafe", "St David's Road", None),
+            (None, "poi_charging_station", "amenity=charging_station", "St David's Road", None),
+            (None, "poi_fuel", "amenity=fuel", "St David's Road", None),
             (None, "poi_car_parking", "amenity=parking", "St David's Road", None),
             ("M99 Junction 5", "highway_exit", "highway=motorway_junction", None, None),
         ], found)  # fmt: skip
         self.assertEqual(1, len(self.find("cafe testford", 2)))
         self.assertEqual(1, len(self.find("m99 j5", 2)))
-        details = self.rows("select meta.value, detail.value from detail join meta on meta.key = 'detail.' || detail.key")
-        self.assertEqual({("phone", "1"), ("opening_hours", "24/7"), ("hours", "0-10080"), ("access", "private")}, set(details))
+        details = {}
+        for tag, key, value in self.rows(
+            "select tag, meta.value, detail.value from detail join meta on meta.key = 'detail.' || detail.key "
+            "join poi on poi.id = detail.poi join kind on kind.id = poi.kind order by tag"
+        ):
+            details.setdefault(tag, {})[key] = value
+        self.assertEqual({
+            "amenity=cafe": {"phone": "1", "opening_hours": "24/7", "hours": "0-10080"},
+            "amenity=charging_station": {"socket:type2": "2", "socket:type2:output": "22kW", "motorcar": "yes", "charge": "0.50 GBP/kWh"},
+            "amenity=fuel": {"fuel:diesel": "yes", "opening_hours": "sunrise-sunset"},
+            "amenity=parking": {"access": "private"},
+        }, details)  # fmt: skip
 
 
 if __name__ == "__main__":
