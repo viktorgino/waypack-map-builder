@@ -57,7 +57,9 @@ case $engine in
     *) user= ;;
 esac
 # Everything has the same path in the container as outside, so that the messages are right.
+# With SELinux, for example on Fedora, a container may only use files of the user if they get another label, or if this
+# protection is off for it. That's better, because the labels of the files stay as they are.
 # shellcheck disable=SC2086
-exec "$engine" run --rm $user ${SOURCE_DATE_EPOCH:+--env SOURCE_DATE_EPOCH} \
+exec "$engine" run --rm --security-opt label=disable $user ${SOURCE_DATE_EPOCH:+--env SOURCE_DATE_EPOCH} \
     --volume "$output:$output" --volume "$extract:$extract:ro" ${water:+--volume "$water:$water:ro"} \
     waypack-map-builder "$region" "$extract" "$output" --number "$number" $replace $keep ${water:+--water "$water"}

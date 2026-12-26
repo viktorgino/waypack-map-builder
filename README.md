@@ -13,7 +13,7 @@ For copying, all of them can be put into a single file that ends with `.waypack`
 
 ## Making a map
 
-You need Linux with Podman or Docker, and the data of the region from [Geofabrik](https://download.geofabrik.de/europe/united-kingdom.html). On Windows use the Linux of WSL.
+You need Linux with Podman or Docker (tried on Debian and Ubuntu), and the data of the region from [Geofabrik](https://download.geofabrik.de/europe/united-kingdom.html). On Windows use the Linux of WSL.
 
 ```sh
 git clone <address of this repository> waypack-map-builder
@@ -91,7 +91,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
    ```sh
    curl https://api.openstreetmap.org/api/0.6/relation/58437/full > relation.osm
    ./make-image
-   podman run --rm --volume "$PWD/regions:/opt/waypack/regions" --volume "$PWD/relation.osm:/relation.osm:ro" \
+   podman run --rm --security-opt label=disable --volume "$PWD/regions:/opt/waypack/regions" --volume "$PWD/relation.osm:/relation.osm:ro" \
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
 3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
