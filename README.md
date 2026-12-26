@@ -101,7 +101,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
    podman run --rm --security-opt label=disable --volume "$PWD/regions:/opt/waypack/regions" --volume "$PWD/relation.osm:/relation.osm:ro" \
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
-3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
+3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
 4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
 
 ## How it works
@@ -112,14 +112,34 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 | --- | --- |
 | `extract` | Reads the places, streets, addresses and points of interest from the data |
 | `index` | Makes the search index from them |
+| `hours` | Is started by `index`: evaluates the opening hours |
+| `plugs` | Is used by `index`: the plugs and powers of the charging stations |
 | `sea` | Cuts the sea out of the water polygons |
 | `tiles` | Runs Tilemaker, and puts its tiles into the right order |
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
 | `check_package` | Checks the files like an app has to do before it opens them |
-| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties and routes, the sea, how much there is of everything, the size |
+| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties and routes, the sea, opening hours, how much there is of everything, the size |
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different.
+
+### Opening hours
+
+OpenStreetMap has opening hours as a text like `Mo-Fr 09:00-17:00; Dec 25 off`, and mappers write it in thousands of ways. An app on a small device shouldn't have to understand all of them, so `hours` turns each text into the open minutes of a week, with seasons if there are any. [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) reads the texts. The 110,000 of them in England take about 10 seconds.
+
+**It never guesses.** An app says "closed" or "open until 17:00" because of this, so there are three results:
+
+| | Examples |
+| --- | --- |
+| Exact | Days, times, over midnight, seasons, single days of each year, always open |
+| With `!`, on some days it may differ | Public and school holidays, "the first Saturday of the month", Easter, days of a certain year, "ring the bell" |
+| None, only the text is shown | Sunrise and sunset, `17:00+`, "by appointment", days without times, `09:00-05:00` for a shop, two rules that contradict each other, and what isn't understood |
+
+The log of `index` says how many places have which result. `share` in `checks.json` is the least that have to be evaluated.
+
+### Charging stations
+
+Mappers write the power of a charger as `50 kW`, `50kW`, `50`, `50000` or `350 kW;40 kW`. `plugs` makes one text of all plugs, like `ccs:350,type2:22`, so that an app can look for "CCS with 50 kW or more". A power that can't be read or that isn't possible, like `32 A` or 150 kW for Type 2, is left out, and the log of `index` lists these. The tags of OpenStreetMap are still there as well.
 
 **Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well. Tilemaker and Valhalla only get one thread for this, with several the results were different.
 
@@ -138,4 +158,4 @@ The programs are under the GNU General Public License, version 2 only, see `LICE
 
 The maps are made from data of [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, which is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL) 1.0. **Whoever shares a map has to keep this notice and offer the map under the same licence.** The outlines in `regions/` and the sea in `tests/isle-of-man/` are such data as well.
 
-The image has these programs, each under its own licence: [Tilemaker](https://github.com/systemed/tilemaker) (FTWPL), [Valhalla](https://github.com/valhalla/valhalla) (MIT), [Osmium](https://osmcode.org/) (GPL 3 and Boost), and packages of [Debian](https://www.debian.org/).
+The image has these programs, each under its own licence: [Tilemaker](https://github.com/systemed/tilemaker) (FTWPL), [Valhalla](https://github.com/valhalla/valhalla) (MIT), [Osmium](https://osmcode.org/) (GPL 3 and Boost), [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) and Qt (LGPL), and packages of [Debian](https://www.debian.org/).
