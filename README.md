@@ -38,7 +38,7 @@ The build is the date of the data and two more digits. **A folder that ends with
 
 If the water polygons are there already, `--water <file>` uses them instead of loading them.
 
-**Old images:** when this repository has changed, the next run makes a new image, and the old one stays on the disk. `podman image prune` deletes the ones without a name. If `Dockerfile` has changed, the old programs have a name as well, 0.5 GB for each version:
+**Old images:** when this repository has changed, the next run makes a new image, and the old one stays on the disk. `podman image prune` deletes the ones without a name. If `Dockerfile` has changed, the old programs have a name as well, 0.6 GB for each version:
 
 ```sh
 podman images localhost/waypack-programs                # the newest one is the first
@@ -55,7 +55,7 @@ The Isle of Man is a real region, and small enough to be built after each change
 ./test-region
 ```
 
-This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes about a minute.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 300 MB have to be loaded for it. It needs 3 GB of memory for that, 2 GB afterwards, and 3 GB of disk space.
+This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes about a minute.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 320 MB have to be loaded for it. It needs 3 GB of memory for that, 2 GB afterwards, and 3 GB of disk space.
 
 - **The data is always the same,** so the map only changes if the program does. It is the extract of 1 January 2026 (6 MB), because Geofabrik keeps the ones of this day for years and deletes others after some months. Its checksum is in `test-region`.
 - **The sea** comes from `tests/isle-of-man/water-polygons.zip`. That is the part around the island of the water polygons of 24 December 2026, made with `waypack/water_part.py`. The sea is the same as with the whole file, byte by byte.
@@ -79,7 +79,7 @@ Measured in a virtual machine with 3 processor cores and 6 GB of memory (England
 | The map on the device | 246 MB | 518 MB | 2.83 GB |
 | Its download | 161 MB | 356 MB | 1.72 GB |
 
-The data, the water polygons (0.9 GB) and the image (0.5 GB, more while it is made) need disk space as well.
+The data, the water polygons (0.9 GB) and the image (0.6 GB, more while it is made) need disk space as well.
 
 **England** was built with 12 GB of memory, 24 GB of swap space and one processor core. The programs that read the data into the memory of Python need the most: `extract` 11.5 GB and `index` 12.1 GB. Tilemaker took 9.6 GB. So a computer with 16 GB is enough, one with 8 GB isn't.
 
