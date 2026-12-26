@@ -54,7 +54,7 @@ for line in io.lines(folder .. "/levels.txt") do
 		local kind = name:find("^poly_") and "area" or (is_point[name] or is_place) and "point" or "line"
 		types[name] = {
 			name = name, kind = kind, layer = layer_of(name, kind),
-			zoom = tonumber(level), name_zoom = tonumber(name_level),
+			zoom = tonumber(level), name_zoom = tonumber(name_level), is_border = name:find("^border_") ~= nil,
 		}
 	end
 end
@@ -235,7 +235,8 @@ end
 function way_function()
 	local closed = IsClosed()
 	for _, item in pairs(matches(rules.w)) do
-		if item.kind == "line" then
+		-- borders on water are left out, like the one that goes around an island in the sea
+		if item.kind == "line" and not (item.is_border and find("maritime") == "1") then
 			for _, level in ipairs(LEVELS) do
 				if level < item.zoom then break end
 				Layer(layer_at(item, level), false)
