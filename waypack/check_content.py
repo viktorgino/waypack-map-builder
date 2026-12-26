@@ -49,7 +49,9 @@ class Checks:
 
     def result(self, name, wrong, total):
         """:param wrong: descriptions of what is wrong"""
-        print(f"{'failed' if wrong else 'ok':6} {name}: {total - len(wrong)} of {total}")
+        # a check that has found nothing to look at says nothing about the map
+        state = "failed" if wrong else "ok" if total else "none"
+        print(f"{state:6} {name}: {total - len(wrong)} of {total}")
         for text in wrong[:20]:
             print(f"       {text}")
         if wrong:
@@ -130,6 +132,11 @@ class Nodes:
         return ret
 
 
+def middle(positions):
+    """The middle of the smallest box around them, in a list that is empty if there are none"""
+    return [tuple((min(numbers) + max(numbers)) // 2 for numbers in zip(*positions))] if positions else []
+
+
 def read_text(extract):
     """
     Reads an extract by another way than extract.py, with the program osmium and its format OPL
@@ -155,15 +162,16 @@ def read_text(extract):
                 ways[osm] = members
             elif kind == "r":
                 own = [member for member in fields.get("M", "").split(",") if member]
-                if tags.get("boundary") == "administrative" and tags.get("name"):
-                    centre = [int(m[1 : m.index("@")]) for m in own if re.fullmatch("n.*@(admin_centre|label)", m)]
-                    areas += [(tags.get("admin_level"), tags["name"], position) for position in nodes.get(centre)[:1]]
                 for member in own:
                     ref = int(member[1 : member.index("@")])
                     if member[0] == "w" and ref not in ways:
                         members = []  # it is cut off by the extract
                         break
                     members += [ref] if member[0] == "n" else ways[ref] if member[0] == "w" else []
+                if tags.get("boundary") == "administrative" and tags.get("name"):
+                    centre = [int(m[1 : m.index("@")]) for m in own if re.fullmatch("n.*@(admin_centre|label)", m)]
+                    positions = nodes.get(centre)[:1] or middle(nodes.get(members))
+                    areas += [(tags.get("admin_level"), tags["name"], position) for position in positions]
             if tags.get("place"):
                 places.append((kind, osm, tags, nodes.get(members)))
             number, street, town = (tags.get("addr:" + key, "").strip() for key in ("housenumber", "street", "city"))
