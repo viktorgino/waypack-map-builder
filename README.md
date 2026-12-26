@@ -40,6 +40,25 @@ If the water polygons are there already, `--water <file>` uses them instead of l
 
 The map only works with a version of Navit that knows the format `waypack`.
 
+### Trying a change
+
+The Isle of Man is a real region, and small enough to be built after each change:
+
+```sh
+./test-region
+```
+
+This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes about a minute.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 300 MB have to be loaded for it. It needs 3 GB of memory for that, 2 GB afterwards, and 3 GB of disk space.
+
+- **The data is always the same,** so the map only changes if the program does. It is the extract of 1 January 2026 (6 MB), because Geofabrik keeps the ones of this day for years and deletes others after some months. Its checksum is in `test-region`.
+- **The sea** comes from `tests/isle-of-man/water-polygons.zip`. That is the part around the island of the water polygons of 24 December 2026, made with `waypack/water_part.py`. The sea is the same as with the whole file, byte by byte.
+- **Is the map still the same?** Keep the folder of the first run under another name, and compare: `diff -r before/2026010101-car out/im/2026010101-car`. After a change that should only make something faster or nicer to read, nothing may differ.
+- **If you add or remove something on purpose,** the check may say that there is less than in the earlier build. Then replace `regions/im/counts.json` with the file that it names, and say why in the commit.
+
+For a map of today use `build-region` like for any other region, with [this data](https://download.geofabrik.de/europe/isle-of-man.html).
+
+**On GitHub** the same runs for each push and each pull request, see `.github/workflows/ci.yml`. It builds the map twice and compares the two. The map can be downloaded for a week, at the bottom of the page of the run. The image and the data are kept in the cache of GitHub, so they are only made or loaded again if `Dockerfile` or `test-region` have changed, or if nobody has used them for a week. The large regions aren't built there.
+
 ### What it needs
 
 Measured in a virtual machine with 3 processor cores and 6 GB of memory (England: see below), on a laptop that also did other work. The longest times are from when it was busy. The report of each build has these numbers for every step.
@@ -65,17 +84,17 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 
 ## Regions
 
-`regions/regions.json` has the list, at the moment Wales (`gb-wls`), Scotland (`gb-sct`) and England (`gb-eng`). A new one needs:
+`regions/regions.json` has the list, at the moment Wales (`gb-wls`), Scotland (`gb-sct`), England (`gb-eng`) and the Isle of Man (`im`). A new one needs:
 
-1. **An entry in the list:** names, countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive and what its postcodes look like. A region with several countries or time zones isn't possible yet, the build says so.
+1. **An entry in the list:** names, the group that it belongs to if there is one, countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive and what its postcodes look like. If Valhalla says that a time zone "can't be resolved", `timezone_links` needs the name of the one that it belongs to: `Europe/Isle_of_Man` always has the same time as `Europe/London`. A region with several countries or time zones isn't possible yet, the build says so.
 2. **Its outline,** `regions/<id>/outline.geojson`, made from the border relation:
    ```sh
    curl https://api.openstreetmap.org/api/0.6/relation/58437/full > relation.osm
-   podman build --tag waypack-map-builder .
+   ./make-image
    podman run --rm --volume "$PWD/regions:/opt/waypack/regions" --volume "$PWD/relation.osm:/relation.osm:ro" \
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
-3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program.
+3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
 4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
 
 ## How it works
@@ -97,9 +116,10 @@ What is on the map is decided in `profile/`: `rules.txt` says which tags become 
 
 **Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well. Tilemaker and Valhalla only get one thread for this, with several the results were different.
 
-**Tests** of the programs, without a map:
+**Tests** of the programs, without a map (`test-region` runs them as well):
 
 ```sh
+./make-image
 podman run --rm --entrypoint python3 waypack-map-builder -m unittest discover -s /opt/waypack/tests
 ```
 
@@ -109,6 +129,6 @@ The programs are under the GNU General Public License, version 2 only, see `LICE
 
 `waypack/extract.py` and `waypack/valhalla_tiles.py` are programs of their own, because the libraries that they use have parts under the Apache License 2.0. They have no code of Navit, and may be combined with these libraries.
 
-The maps are made from data of [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, which is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL) 1.0. **Whoever shares a map has to keep this notice and offer the map under the same licence.** The outlines in `regions/` are such data as well.
+The maps are made from data of [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, which is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL) 1.0. **Whoever shares a map has to keep this notice and offer the map under the same licence.** The outlines in `regions/` and the sea in `tests/isle-of-man/` are such data as well.
 
 The image has these programs, each under its own licence: [Tilemaker](https://github.com/systemed/tilemaker) (FTWPL), [Valhalla](https://github.com/valhalla/valhalla) (MIT), [Osmium](https://osmcode.org/) (GPL 3 and Boost), and packages of [Debian](https://www.debian.org/).
