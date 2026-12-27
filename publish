@@ -1,0 +1,133 @@
+#!/bin/sh
+# Puts finished maps into a folder for a server, signs it and checks it. Nothing is uploaded. PUBLISHING.md has the
+# whole way.
+#
+#   ./publish key <file>
+#       makes a new pair of keys: the secret one in the file, encrypted with a password, and the public one in <file>.pub
+#   ./publish folder <new folder> (--first | --last <catalog.json>) [--maker <name>] [--remove <region id>]
+#                    [--address <https://...>] [<...-download> ...]
+#       makes the folder with new maps and the list of all maps. --last is the list that is on the server now, with its
+#       files .sig and .pub. Regions without a new map stay in the list as they are.
+#   ./publish sign <folder> <file> [--last-key <64 digits>]
+#       signs the folder with the secret key and checks everything. --last-key is needed once if you change your key.
+#   ./publish check <folder>
+#       checks a signed folder, and says what is new
+#
+# It runs in the same container as build-region, but without a network. Only 'key' and 'sign' see the secret key. The
+# password is asked for. In a script it can come from the standard input.
+#
+# WAYPACK_PRIVATE can have more texts, one per line, which must not be in any file, besides the names of the user and of
+# the computer and the folder of the user.
+set -eu
+
+usage() {
+    sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+}
+
+stop() {
+    echo "$1" >&2
+    exit 1
+}
+
+# Makes the whole path of a file or folder that exists visible in the container
+show() { # <path> [ro]
+    set -- "$(realpath "$1")" "${2:+:$2}" "$1"
+    [ -e "$1" ] || stop "$3 doesn't exist"
+    volumes="$volumes
+$1:$1$2"
+}
+
+# A key in a repository is public sooner or later
+outside_of_repositories() {
+    folder=$(dirname "$(realpath "$1")")
+    while [ "$folder" != / ]; do
+        [ ! -e "$folder/.git" ] || stop "$1 would be in the repository $folder. Keep the secret key somewhere else."
+        folder=$(dirname "$folder")
+    done
+}
+
+[ $# -ge 2 ] || usage
+command=$1
+target=$2
+shift 2
+volumes=
+case $command in
+    key)
+        [ $# -eq 0 ] || usage
+        [ -d "$(dirname "$target")" ] || stop "$(dirname "$target") doesn't exist"
+        outside_of_repositories "$target"
+        show "$(dirname "$target")"
+        ;;
+    folder)
+        mkdir -p "$target"
+        show "$target"
+        count=$#
+        while [ "$count" -gt 0 ]; do
+            argument=$1
+            shift
+            count=$((count - 1))
+            case $argument in
+                --last | --remove | --maker | --address)
+                    [ "$count" -gt 0 ] || usage
+                    value=$1
+                    shift
+                    count=$((count - 1))
+                    if [ "$argument" = --last ]; then
+                        [ -f "$value" ] || stop "$value doesn't exist"
+                        value=$(realpath "$value")
+                        show "$(dirname "$value")" ro
+                    fi
+                    set -- "$@" "$argument" "$value"
+                    ;;
+                --first) set -- "$@" "$argument" ;;
+                -*) usage ;;
+                *)
+                    show "$argument" ro
+                    set -- "$@" "$(realpath "$argument")"
+                    ;;
+            esac
+        done
+        ;;
+    sign)
+        [ $# -ge 1 ] || usage
+        [ -f "$1" ] || stop "$1 doesn't exist"
+        outside_of_repositories "$1"
+        show "$target"
+        show "$1" ro
+        key=$(realpath "$1")
+        case $key in "$(realpath "$target")"/*) stop "The secret key must not be in the folder for the server" ;; esac
+        shift
+        set -- "$key" "$@"
+        ;;
+    check)
+        [ $# -eq 0 ] || usage
+        show "$target" ro
+        ;;
+    *) usage ;;
+esac
+
+# all options of the container are in front of the ones for the program, a path can have spaces
+set -- waypack-map-builder -m waypack.publish "$command" "$(realpath "$target")" "$@"
+while IFS= read -r volume; do
+    [ -z "$volume" ] || set -- --volume "$volume" "$@"
+done <<END
+$volumes
+END
+engine=$("$(dirname "$(realpath "$0")")/make-image")
+case $engine in
+    *docker) set -- --user "$(id -u):$(id -g)" "$@" ;;
+esac
+# Only for the password. The other commands must not take away the input of a script.
+case $command in
+    key | sign)
+        set -- --interactive "$@"
+        [ ! -t 0 ] || set -- --tty "$@"
+        ;;
+esac
+WAYPACK_COMPUTER=$(id -un; uname -n; echo "${HOME:-}")
+export WAYPACK_COMPUTER
+# see build-region for the label
+exec "$engine" run --rm --network none --security-opt label=disable --env WAYPACK_COMPUTER \
+    ${WAYPACK_PRIVATE+--env WAYPACK_PRIVATE} ${WAYPACK_HARMLESS+--env WAYPACK_HARMLESS} \
+    --entrypoint python3 "$@"
