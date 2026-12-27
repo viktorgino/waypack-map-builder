@@ -29,6 +29,8 @@ The [README](README.md#making-a-map) says how to make a map. For a try, `./test-
 
 There can be several maps in one command. The second command can run on another computer than the first one, only the folder has to be copied. **So the computer that builds the maps never needs the key.** Before it asks for the password it says what is new. If something is there that you haven't built, stop.
 
+`sign` notes the number of the list beside the key, in `~/keys/maps.key.last`. With that it notices if a list was made from an old one by mistake. If the note is lost, or you sign on another computer, it says which number to compare yourself.
+
 Now there is:
 
 | | |
@@ -82,7 +84,7 @@ Load the three files `catalog.json`, `catalog.json.sig` and `catalog.json.pub` f
 ```
 
 - All other maps stay in the list as they are. Their files stay on the server and aren't in the new folder.
-- The number of the list grows by one. Navit refuses a list with a lower number than the last one. So always use the newest list, never an old one or `--first` again.
+- The number of the list grows by one. Navit refuses a list with a lower number than the last one. So always use the newest list, never an old one or `--first` again. `sign` stops if your key has signed another list with that number already. If you want to make a list again that you have signed but **never uploaded**, use `--not-uploaded`.
 - `--remove im` takes a region out of the list. Whoever has the map keeps it.
 - Names and groups come from `regions/regions.json`. They can be corrected without a new map.
 - **Delete an old map from the server** some weeks after it was replaced. Somebody could be loading it, or have an older list.

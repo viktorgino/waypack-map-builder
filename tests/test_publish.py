@@ -72,6 +72,8 @@ class Folder(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+        for note in self.keys.glob("*.last"):
+            note.unlink()
         self.environment = {"WAYPACK_COMPUTER": COMPUTER}
         patch = mock.patch.dict(os.environ, self.environment)
         patch.start()
@@ -89,9 +91,9 @@ class Folder(unittest.TestCase):
         self.text = quiet(publish.make_folder, folder, builds, last, removed, maker, address)
         return folder
 
-    def sign(self, folder, key="first", last_key=None, password=PASSWORD):
+    def sign(self, folder, key="first", last_key=None, password=PASSWORD, is_not_uploaded=False):
         with mock.patch.object(publish, "ask_password", lambda: password):
-            self.text = quiet(publish.sign, folder, self.keys / key, last_key)
+            self.text = quiet(publish.sign, folder, self.keys / key, last_key, is_not_uploaded)
         return folder
 
     def signed(self, name, builds, last=None, **more):
@@ -269,6 +271,44 @@ class Publishing(Folder):
 
 
 class Keys(Folder):
+    def test_two_lists_with_the_same_number(self):
+        first = self.signed("a", [self.build(), self.build("gb-wls", 2026110101)])
+        self.assertIn("there has to be no list yet on your server", self.text)
+        second = self.signed("b", [self.build("gb-wls", 2026120101)], first)
+        self.assertNotIn("There is no note", self.text)
+        self.sign(second)  # the same one again
+        # an old list by mistake: it would offer the old map of Wales again
+        other = self.folder("c", [self.build(build=2026010102)], first)
+        before = self.files(other)
+        self.refused("another list with the number 2", self.sign, other)
+        self.assertEqual(before, self.files(other))
+        self.refused("another list with the number 2", self.sign, self.folder("d", [self.build(search=b"other ")]))
+        self.sign(other, is_not_uploaded=True)
+        self.signed("e", [], other, removed=["im"])
+        # signed on another computer, or the note is lost
+        (self.keys / "first.last").unlink()
+        self.sign(second)
+        self.assertIn("there has to be the list with the number 1 on your server", self.text)
+        (self.keys / "first.last").write_text("1 " + "0" * 64)
+        self.signed("f", [], second, removed=["im"])
+        (self.keys / "first.last").write_text("one")
+        self.refused("is damaged", self.sign, second)
+
+    def test_the_folder_stays_if_it_cant_be_signed(self):
+        folder = self.folder("a", [self.build()])
+        unsigned = self.files(folder)
+        self.refused("password is wrong", self.sign, folder, password="another password")
+        self.assertEqual(unsigned, self.files(folder))
+        self.sign(folder)
+        signed = self.files(folder)
+        self.refused("password is wrong", self.sign, folder, password="another password")
+        self.assertEqual(signed, self.files(folder))
+        # something goes wrong in the middle
+        with mock.patch.object(catalog.Path, "replace", side_effect=OSError("the disk is full")):
+            with self.assertRaisesRegex(OSError, "full"):
+                self.sign(folder, "second")
+        self.assertEqual(signed, self.files(folder))
+
     def test_another_key(self):
         first = self.signed("a", [self.build(), self.build("gb-wls", 2026110101)])
         second = self.folder("b", [self.build("gb-wls", 2026120101)], first)

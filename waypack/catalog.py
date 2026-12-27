@@ -34,7 +34,12 @@ def folder_name(region, build):
 
 
 def write(path, catalog):
-    path.write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    part = path.with_name(path.name + ".part")  # if the disk is full, the old one is still there
+    try:
+        part.write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def read(path):

@@ -8,8 +8,10 @@
 #                    [--address <https://...>] [<...-download> ...]
 #       makes the folder with new maps and the list of all maps. --last is the list that is on the server now, with its
 #       files .sig and .pub. Regions without a new map stay in the list as they are.
-#   ./publish sign <folder> <file> [--last-key <64 digits>]
+#   ./publish sign <folder> <file> [--last-key <64 digits>] [--not-uploaded]
 #       signs the folder with the secret key and checks everything. --last-key is needed once if you change your key.
+#       The number of the list is noted in <file>.last, so that no other list gets the same one. --not-uploaded is for a
+#       list that is instead of the last one, which was never on the server.
 #   ./publish check <folder>
 #       checks a signed folder, and says what is new
 #
@@ -97,6 +99,9 @@ case $command in
         show "$1" ro
         key=$(realpath "$1")
         case $key in "$(realpath "$target")"/*) stop "The secret key must not be in the folder for the server" ;; esac
+        # the only file beside the key that the container can change
+        [ -e "$key.last" ] || (: > "$key.last") 2> /dev/null || stop "$key.last can't be made, see PUBLISHING.md"
+        show "$key.last"
         shift
         set -- "$key" "$@"
         ;;

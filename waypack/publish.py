@@ -2,7 +2,7 @@
 
     publish key <file for the secret key>
     publish folder <new folder> (--first | --last <catalog.json>) [options] [<...-download> ...]
-    publish sign <folder> <file with the secret key> [--last-key <64 digits>]
+    publish sign <folder> <file with the secret key> [--last-key <64 digits>] [--not-uploaded]
     publish check <folder>
 
 Only 'key' and 'sign' need the secret key, so they can run on another computer than the one that builds the maps.
@@ -20,7 +20,7 @@ from waypack import catalog, check_package, signature, texts
 from waypack.check_package import need
 from waypack.check_server import LAST, SERVER, check, last_key
 from waypack.manifest import ATTRIBUTION
-from waypack.package import MANIFEST
+from waypack.package import MANIFEST, hash_of
 
 KEY_TEXT = """
 The secret key is in {path}, encrypted with your password.
@@ -132,17 +132,68 @@ def make_folder(folder, builds, last_path, removed, maker, address):
     print(f"\nFinished: {folder / SERVER}\nIt isn't signed yet: ./publish sign {folder} <file with the secret key>")
 
 
-def sign(folder, key_path, last_key_text):
+class Note:
+    """
+    Which list was the last one that was signed with a key, in the file <key>.last: its number and checksum.
+
+    Two lists with the same number would both be right on their own, but the app takes the second one without a word,
+    also if that goes back to older maps. It happens if somebody makes a folder with an old list by mistake.
+    """
+
+    def __init__(self, key_path):
+        self._path = key_path.with_name(key_path.name + ".last")
+        text = self._path.read_text(encoding="ascii") if self._path.exists() else ""
+        found = re.fullmatch("([0-9]{1,16}) ([0-9a-f]{64})", text.strip())
+        need(found or not text.strip(), f"{self._path} is damaged. Delete it, and compare the numbers yourself.")
+        self.number, self._hash = (int(found[1]), found[2]) if found else (0, None)
+
+    def is_followed_by(self, last_path, data):
+        """
+        :param last_path: the list that the new one was made from
+        :param data: the new list
+        """
+        if hash_of(data) == self._hash:
+            return True  # the same one again
+        last = last_path.read_bytes() if last_path.exists() else b""
+        number = json.loads(last)["number"] if last else 0
+        # a higher number was signed with the same key on another computer
+        return number > self.number or (number == self.number and (not number or hash_of(last) == self._hash))
+
+    def write(self, data):
+        self._path.write_text(f"{json.loads(data)['number']} {hash_of(data)}\n", encoding="ascii")
+
+
+def sign(folder, key_path, last_key_text, is_not_uploaded=False):
+    """Signs all of the folder. If it can't, the folder is as it was before."""
     server = folder / SERVER
     signature.check_file(key_path)
-    # What was signed before, perhaps with another key, is signed again
-    lists = server / catalog.FOLDER
-    for path in (*server.glob(f"*/{MANIFEST}"), lists / catalog.NAME):
-        for end in (catalog.SIGNATURE, catalog.PUBLIC):
-            path.with_name(path.name + end).unlink(missing_ok=True)
+    lists = [path / catalog.NAME for path in server.glob(catalog.FOLDER)]
+    signs = [path.with_name(path.name + end) for path in (*server.glob(f"*/{MANIFEST}"), *lists)
+             for end in (catalog.SIGNATURE, catalog.PUBLIC)]  # fmt: skip
+    before = {path: path.read_bytes() if path.exists() else None for path in (*lists, *signs)}
+    try:
+        # What was signed before, perhaps with another key, is signed again
+        for path in signs:
+            path.unlink(missing_ok=True)
+        _sign(folder, key_path, last_key_text, is_not_uploaded)
+    except BaseException:
+        for path, data in before.items():
+            if data is None:
+                path.unlink(missing_ok=True)
+            elif not path.exists() or path.read_bytes() != data:
+                path.write_bytes(data)
+        raise
+
+
+def _sign(folder, key_path, last_key_text, is_not_uploaded):
+    server, note = folder / SERVER, Note(key_path)
     trusted = signature.from_hex(last_key_text) if last_key_text else last_key(folder)
     last, now = check(folder, is_signed=False, trusted_last_key=trusted)
     show_news(folder, last, now)
+    if not note.number:
+        there = f"the list with the number {last['number']}" if last else "no list yet"
+        print("\nThere is no note that this key has signed a list before. Look yourself: there has to be "
+              f"{there} on your server.")  # fmt: skip
     print("\nAll of this gets your signature. Stop here if something is wrong.", flush=True)
     key = signature.Key(key_path, ask_password())
     # The one beside the last list could be from anybody who can write to the server
@@ -157,12 +208,18 @@ def sign(folder, key_path, last_key_text):
         path.with_name(path.name + catalog.SIGNATURE).write_bytes(signed)
         path.with_name(path.name + catalog.PUBLIC).write_bytes(key.public)
         entry["manifest"] |= {"signature": signed.hex(), "key": key.public.hex()}
-    path = lists / catalog.NAME
+    path = server / catalog.FOLDER / catalog.NAME
     catalog.write(path, now)
+    data = path.read_bytes()
+    need(is_not_uploaded or note.is_followed_by(folder / LAST / catalog.NAME, data),
+         f"your key has already signed another list with the number {note.number}, and this one with the number "
+         f"{now['number']} doesn't follow it. Load the newest list from your server and make the folder again with "
+         "that. Only if the other list never was on your server, say so with --not-uploaded.")  # fmt: skip
     path.with_name(path.name + catalog.PUBLIC).write_bytes(key.public)
-    path.with_name(path.name + catalog.SIGNATURE).write_bytes(key.sign(path.read_bytes()))
+    path.with_name(path.name + catalog.SIGNATURE).write_bytes(key.sign(data))
     print("\nSigned. Now everything is checked once more.", flush=True)
     check(folder, key=key.public, trusted_last_key=trusted)
+    note.write(data)
     others = [region for region, entry in catalog.maps(now).items() if entry["manifest"]["key"] != key.public.hex()]
     if others:
         print(f"\nThese maps still have the signature of another key: {', '.join(others)}. PUBLISHING.md says when that "
@@ -200,6 +257,8 @@ def parse_arguments():
     command.add_argument("folder", type=Path)
     command.add_argument("key", type=Path, help="file with the secret key")
     command.add_argument("--last-key", help="the public key of the last list, if that was another one")
+    command.add_argument("--not-uploaded", action="store_true", help="the last list that you have signed never was on "
+                         "the server, this one is instead of it")  # fmt: skip
     command = commands.add_parser("check", help="check a signed folder")
     command.add_argument("folder", type=Path)
     return parser.parse_args()
@@ -214,7 +273,7 @@ def main():
             make_folder(arguments.folder, arguments.builds, arguments.last, arguments.remove, arguments.maker,
                         arguments.address)  # fmt: skip
         elif arguments.command == "sign":
-            sign(arguments.folder, arguments.key, arguments.last_key)
+            sign(arguments.folder, arguments.key, arguments.last_key, arguments.not_uploaded)
         else:
             check_all(arguments.folder)
     except (check_package.Refused, signature.Wrong, KeyError, TypeError, ValueError, OSError) as error:
