@@ -143,6 +143,10 @@ class Data(unittest.TestCase):
     def test_regions(self):
         list_of_all = json.loads((regions.FOLDER / "regions.json").read_text(encoding="utf-8"))
         groups = {group["id"] for group in list_of_all["groups"]} | {None}
+        for group in list_of_all["groups"]:
+            self.assertRegex(group["id"], "^[a-z0-9-]{1,40}$")
+            self.assertIn("en", group["name"])
+            self.assertIn(group.get("parent"), groups)
         for entry in list_of_all["regions"]:
             region = regions.find(entry["id"])
             with self.subTest(region.id):

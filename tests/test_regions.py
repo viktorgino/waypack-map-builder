@@ -11,9 +11,9 @@ from waypack import regions
 
 class Countries(unittest.TestCase):
     def test_isle_of_man(self):
-        """It isn't in the United Kingdom, so it has no region above it, and its own country and postcodes"""
+        """It isn't in the United Kingdom, so it is directly below Europe, and has its own country and postcodes"""
         region = regions.find("im")
-        self.assertIsNone(region.parent)
+        self.assertEqual("europe", region.parent)
         self.assertEqual({"IM": "Isle of Man"}, region.country_names)
         self.assertEqual(["name:en", "name:gv"], region.shown_names)
         for code, is_one in (("IM1 2EE", True), ("IM99 1AN", True), ("IM81AT", True), ("CF10 1EP", False)):

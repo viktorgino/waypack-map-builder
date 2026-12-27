@@ -7,7 +7,8 @@
     "Europe/Isle_of_Man": "Europe/London"
   },
   "groups": [
-    {"id": "gb", "name": {"en": "United Kingdom", "cy": "Y Deyrnas Unedig", "gd": "An Rìoghachd Aonaichte"}}
+    {"id": "europe", "name": {"en": "Europe", "cy": "Ewrop", "gd": "An Roinn Eòrpa", "gv": "Yn Oarpey", "de": "Europa"}},
+    {"id": "gb", "parent": "europe", "name": {"en": "United Kingdom", "cy": "Y Deyrnas Unedig", "gd": "An Rìoghachd Aonaichte"}}
   ],
   "regions": [
     {
@@ -49,6 +50,7 @@
     {
       "id": "im",
       "name": {"en": "Isle of Man", "gv": "Ellan Vannin", "cy": "Ynys Manaw", "gd": "Eilean Mhanainn", "de": "Insel Man"},
+      "parent": "europe",
       "countries": ["IM"],
       "languages": ["en", "gv"],
       "timezones": ["Europe/Isle_of_Man"],
