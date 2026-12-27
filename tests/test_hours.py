@@ -41,6 +41,8 @@ VALUES = {
     "Nov-Feb Mo 10:00-16:00": "1101-0229:600-960",
     "Mo 10:00-16:00; Dec 24-Jan 02 off": "600-960|1224-0102:",
     "Oct-Mar Mo 10:00-16:00; Apr-Sep Mo 09:00-18:00": "600-960|0401-0930:540-1080",
+    # until the end of the winter, also in a leap year
+    "Nov 01-Feb 28 Mo 10:00-16:00; Mar 01-Oct 31 Mo 09:00-17:00": "540-1020|1101-0229:600-960",
     "off": "0101-1231:",
     # a rule that says the same as the others changes nothing
     "Mo-Su,PH 09:00-10:00": "540-600,1980-2040,3420-3480,4860-4920,6300-6360,7740-7800,9180-9240",
@@ -53,7 +55,13 @@ DIFFERS = {
     "Mo-Fr 09:00-17:00; Sa[1] 10:00-12:00": WORK,
     "Mo-Fr 09:00-17:00; week 10 off": WORK,
     "Mo-Fr 09:00-17:00; easter -2 days off": WORK + "|0326-0326:",
-    "Mo-Fr 09:00-17:00; 2027 May 03 off": WORK,
+    "Mo-Fr 09:00-17:00; 2028 May 01 off": WORK,
+    # it is known when that is, like Easter
+    "Mo-Fr 09:00-17:00; 2027 May 03 off": WORK + "|0503-0503:",
+    "Mo-Fr 09:00-17:00; 2026 Dec 24-2027 Jan 04 off": WORK + "|1226-0104:",
+    "Mo-Fr 09:00-17:00; 2026 Dec 01-2027 Jun 30 off": "0701-1225:" + WORK,
+    "Mo 09:00-17:00; 2026 Dec 28 09:00-12:00": "540-1020|1228-1228:540-720,1980-2160,3420-3600,4860-5040,6300-6480,"
+    "7740-7920,9180-9360",
     "Mo-Fr 09:00-17:00; Sa 10:00-12:00 \"by appointment\"": WORK,
     "Mo-Fr 09:00-17:00 open \"ring the bell\"": WORK,
     "Mo-Fr 09:00-17:00 || \"by appointment\"": WORK,
@@ -76,6 +84,7 @@ NOTHING = {
     "Mo 09:00": "points in time",
     "Mo-Sa 08:00-16:00/02:00": "points in time",
     "Sa[1] 10:00-12:00": "only some days",
+    "2027 Apr 01-2027 Sep 30 Mo-Su 10:00-17:00": "only some days",
     # the first Saturday of each of these months, not each day until the first Saturday of December
     "Apr-Dec Sa[1] 12:00-17:30": "only some days",
     "PH off": "only some days",
@@ -138,6 +147,22 @@ class Hours(unittest.TestCase):
         text = "Mo 09:00-17:00; easter off", False
         self.assertEqual("540-1020|0416-0416:!", hours.evaluate([text], "20280101")[text][0])
         self.assertEqual("540-1020|0328-0328:!", hours.evaluate([text], "20260601")[text][0])
+
+    def test_date_within_a_range_that_moves(self):
+        """Easter is on 28 March 2027 and on 16 April 2028. Both ends of the range are of the same year."""
+        for text, results in (
+            ("Mo 09:00-17:00; easter -2 days-easter +1 day off",
+             {"20270325": "540-1020|0326-0329:!", "20270326": "540-1020|0326-0329:!",
+              "20270327": "540-1020|0327-0329:!", "20270329": "540-1020|0329-0329:!",
+              "20270330": "540-1020|0414-0417:!"}),
+            # the rest of this summer, and the beginning of the next one
+            ("easter-Oct 31 Mo 09:00-17:00", {"20270401": "540-1020|1101-0331:!", "20270601": "540-1020|1101-0415:!"}),
+            ("Oct Su[-1]-easter Mo 09:00-17:00",
+             {"20261224": "1031-0328:540-1020!", "20261027": "1027-0328:540-1020!"}),
+        ):  # fmt: skip
+            for date, value in results.items():
+                with self.subTest(text, date=date):
+                    self.assertEqual(value, hours.evaluate([(text, False)], date)[text, False][0])
 
     def test_all_can_be_read(self):
         for (text, _), (value, _) in self.results.items():

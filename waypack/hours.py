@@ -125,6 +125,7 @@ class Dates:
         self._reader, self._today = reader, today
         self._month = None  # of the date before, it isn't repeated in "Dec 25,26"
         self.moves = False  # one of them is another day in each year
+        self.soon = set()  # the ones of certain years that are over in a year from now
 
     def _date(self, is_month=False):
         """
@@ -163,11 +164,35 @@ class Dates:
         self._month = month
         return year, month, day, moved
 
-    def _next(self, moved):
-        """The day of the year on which something is that moves, for the next time after the map was made"""
+    def _coming(self, first, last):
+        """
+        The days of the year between two dates of which at least one moves, as they are in the year that begins with the
+        date of the data, or later if there are none in it. Both are looked for together: on the Saturday before Easter
+        the next Good Friday is the one of another year than the next Easter Monday.
+        """
+
+        def in_year(year, date, is_end):
+            _, month, day, moved = date
+            if moved:
+                return moved(year)
+            # "Feb 29" is the 28th in most years
+            return datetime.date(year, month, min(day or 31 * is_end or 1, days_of(year, month)))
+
         self.moves = True
-        date = next(date for date in map(moved, itertools.count(self._today.year)) if date >= self._today)
-        return date.month, date.day
+        today = self._today
+        until = in_year(today.year + 1, (None, today.month, today.day, None), False) - datetime.timedelta(1)
+        ret = set()
+        for year in range(today.year - 1, today.year + 4):
+            try:
+                begin, end = in_year(year, first, False), in_year(year, last, True)
+                if end < begin:
+                    end = in_year(year + 1, last, True)
+            except Unclear:
+                continue  # there isn't a fifth Sunday in May each year
+            ret |= days_between(max(begin, today), min(end, until) if ret else end)
+        if not ret:
+            raise Unclear("no such day")
+        return ret
 
     def read(self):
         """(set of days of the year, whether it is only in some years, which are the ones to come)"""
@@ -179,8 +204,11 @@ class Dates:
         last = self._date(is_month=first[2:] == (None, None)) if self._reader.take("-") else first
         if first[0] or last[0]:
             return self._in_years(first, last)
-        begin = self._next(first[3]) if first[3] else (first[1], first[2] or 1)
-        end = self._next(last[3]) if last[3] else (last[1], last[2] or MONTH_DAYS[last[1] - 1])
+        if first[3] or last[3]:
+            return self._coming(first, last), False
+        begin, end = (first[1], first[2] or 1), (last[1], last[2] or MONTH_DAYS[last[1] - 1])
+        if end == (2, 28) and begin != end:
+            end = 2, 29  # "Nov 01-Feb 28" is until the end of the winter, nobody thinks of the leap years
         begin, end = YEAR_DAY[begin], YEAR_DAY[end]
         if begin <= end:
             return set(range(begin, end + 1)), False
@@ -207,10 +235,18 @@ class Dates:
             raise Unclear("no such day")
         if end < self._today:
             return set(), False
-        begin = max(begin, self._today)
-        count = min((end - begin).days + 1, len(YEAR_DAYS))
-        dates = (begin + datetime.timedelta(i) for i in range(count))
-        return {YEAR_DAY[date.month, date.day] for date in dates}, True
+        dates = days_between(max(begin, self._today), end)
+        if (end - self._today).days < 365:
+            self.soon |= dates
+        return dates, True
+
+
+def days_between(begin, end):
+    """The days of the year from one date to another one"""
+    count = min((end - begin).days + 1, len(YEAR_DAYS))
+    ret = {YEAR_DAY[date.month, date.day] for date in (begin + datetime.timedelta(i) for i in range(count))}
+    leap_day = YEAR_DAY[2, 29]
+    return ret | {leap_day} if {leap_day - 1, leap_day + 1} <= ret else ret
 
 
 def days_of(year, month):
@@ -309,7 +345,7 @@ def read_times(reader, rule):
 def read_rule(kind, text, today):
     """`text` has a \\1 where a comment was"""
     reader, rule = Reader(text), Rule(kind)
-    always, condition = bool(reader.take("24/7 ?")), None
+    always, condition, coming = bool(reader.take("24/7 ?")), None, None
     if reader.take(rf"(?=\d{{4}}(?!\d|:\d)|easter|{'|'.join(MONTHS)})"):
         dates, rule.dates = Dates(reader, today), set()
         found = reader.list(dates.read)
@@ -317,6 +353,8 @@ def read_rule(kind, text, today):
         rule.dates = set().union(*(days for days, _ in found))
         if some:
             condition = f"years {text}", len(set().union(*some)) / len(YEAR_DAYS)
+            if set().union(*some) <= dates.soon:
+                condition, coming = None, condition
         rule.differs |= dates.moves
     if reader.take(r"week (\d\d)(?:-(\d\d))?(?:/(\d+))?((?:,\d\d(?:-\d\d)?(?:/\d+)?)*) ?"):
         first, last, step, more = reader.last.groups()
@@ -332,15 +370,24 @@ def read_rule(kind, text, today):
         has_days = True
     if reader.take(r"(?=[\d(]|dawn|sun|dusk)"):
         read_times(reader, rule)
-    if condition:
-        rule.parts |= [condition]
-        rule.days = [(days, others | {condition[0]}) for days, others in rule.days]
     state = reader.last[1] if reader.take("(open|closed|off|unknown) ?") else None
     comment = reader.take("\1")
     if reader.at != len(text):
         raise Unclear("not understood")
     if state in ("closed", "off"):
         rule.state = "closed"
+    if coming:
+        # Closed from December 24 to January 4 of this winter: it is set like Easter, for the next time. A place that is
+        # only open for a summer would seem to be open in each one.
+        if rule.state == "closed" or coming[1] <= SOME:
+            rule.differs = True
+        else:
+            condition = coming
+    if condition:
+        rule.parts |= [condition]
+        rule.days = [(days, others | {condition[0]}) for days, others in rule.days]
+    if state in ("closed", "off"):
+        pass  # what the comment says isn't in the value
     elif state == "unknown" or comment and not state:
         rule.state, rule.why = "unknown", "comment"
     elif state == "open":
