@@ -297,6 +297,9 @@ class Plugs(unittest.TestCase):
             # nobody knows what these mean
             ({"type2": "1", "type2:output": "32 A"}, "type2", 1), ({"type2:output": "150 kW"}, "type2", 1),
             ({"type2_combo:output": "2x70kW, 1x50kW"}, "ccs", 1), ({"type2_combo:output": "50 kW;?"}, "ccs", 1),
+            # the number of plugs, and Type 2 under the wrong name
+            ({"type2_combo:output": "2"}, "ccs", 1), ({"type2_combo:output": "7.4 kW"}, "ccs", 1),
+            ({"chademo:output": "1", "type2:output": "1"}, "chademo,type2", 2),
             ({"type2_combo:output": "0"}, "ccs", 1), ({"type2_combo:output": "9" * 99}, "ccs", 1),
             ({"bs1363": "1"}, None, 0), ({}, None, 0),
         ):  # fmt: skip

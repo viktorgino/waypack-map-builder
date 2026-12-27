@@ -141,7 +141,7 @@ The log of `index` says how many places have which result. `share` in `checks.js
 
 ### Charging stations
 
-Mappers write the power of a charger as `50 kW`, `50kW`, `50`, `50000` or `350 kW;40 kW`. `plugs` makes one text of all plugs, like `ccs:350,type2:22`, so that an app can look for "CCS with 50 kW or more". A power that can't be read or that isn't possible, like `32 A` or 150 kW for Type 2, is left out, and the log of `index` lists these. The tags of OpenStreetMap are still there as well.
+Mappers write the power of a charger as `50 kW`, `50kW`, `50`, `50000` or `350 kW;40 kW`. `plugs` makes one text of all plugs, like `ccs:350,type2:22`, so that an app can look for "CCS with 50 kW or more". A power that can't be read or that isn't possible, like `32 A`, 150 kW for Type 2 or 2 kW for CCS, is left out, and the log of `index` lists these. The tags of OpenStreetMap are still there as well.
 
 **Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well. Tilemaker and Valhalla only get one thread for this, with several the results were different.
 

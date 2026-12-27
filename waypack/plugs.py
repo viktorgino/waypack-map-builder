@@ -7,18 +7,19 @@ number the power isn't known.
 
 import re
 
-# Our name, the ones of OpenStreetMap, and the most power that is possible. Above that it is another plug or a mistake.
+# Our name, the ones of OpenStreetMap, and the least and the most power that is possible. Everything else is another
+# plug, or somebody has written the number of plugs.
 PLUGS = [
-    ("ccs", ("type2_combo", "ccs", "tesla_supercharger_ccs"), 1000),
-    ("chademo", ("chademo",), 400),
-    ("tesla", ("tesla_supercharger",), 250),  # the older ones, only for cars of Tesla
-    ("type2", ("type2", "type2_cable"), 50),
-    ("type1", ("type1", "type1_cable"), 20),
+    ("ccs", ("type2_combo", "ccs", "tesla_supercharger_ccs"), 10, 1000),
+    ("chademo", ("chademo",), 10, 400),
+    ("tesla", ("tesla_supercharger",), 10, 250),  # the older ones, only for cars of Tesla
+    ("type2", ("type2", "type2_cable"), 2, 50),
+    ("type1", ("type1", "type1_cable"), 2, 20),
 ]
 POWER = re.compile(r"([0-9]{1,6})(?:[.,]([0-9]{1,3}))? ?(kw|w)?", re.IGNORECASE)
 
 
-def power_of(text, largest):
+def power_of(text, least, largest):
     """The largest number of kW in a text, None if one of them can't be read"""
     ret = 0
     for part in text.split(";"):
@@ -30,7 +31,7 @@ def power_of(text, largest):
         # nothing has 1000 kW, but many write "7000" and mean watts
         if (unit or "").lower() == "w" or not unit and value >= 1000:
             value /= 1000
-        if not 1 <= value <= largest:
+        if not least <= value <= largest:
             return None
         ret = max(ret, value)
     return ret
@@ -42,7 +43,7 @@ def plugs_of(details):
     :return: (the value, or None if there is no plug that we know, the powers that couldn't be read)
     """
     found, unreadable = [], []
-    for name, tags, largest in PLUGS:
+    for name, tags, least, largest in PLUGS:
         there, powers = False, []
         for tag in tags:
             count, output = details.get(f"socket:{tag}"), details.get(f"socket:{tag}:output")
@@ -50,7 +51,7 @@ def plugs_of(details):
                 continue
             there = True
             if output:
-                power = power_of(output, largest)
+                power = power_of(output, least, largest)
                 powers.append(power or 0)
                 if not power:
                     unreadable.append(f"{tag} {output}")
