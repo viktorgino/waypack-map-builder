@@ -34,7 +34,9 @@ the file and the password can make maps that look like yours.
 KEEP IT SAFE
  1. Copy the file to at least two places that aren't this computer, for example two USB sticks in different houses.
  2. Write the password on paper, or put it into a password manager. Don't keep it together with the file.
- 3. Try a copy now: './publish sign' with the file from the stick has to work.
+ 3. Try each copy once you have a folder to sign: copy the file from the stick into a new folder in your home folder,
+    say 'chmod 600 <that file>', sign with it, and delete it again. Directly from a stick it doesn't work, because most
+    of them can't store that only you may read a file.
  4. Never put the file into a repository, a cloud folder that others can see, a message, or the folder for the server.
 
 IF YOU LOSE the file or the password, nobody can bring them back. The installed maps go on working, but you can't sign

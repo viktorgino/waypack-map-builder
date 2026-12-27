@@ -15,7 +15,7 @@ mkdir -p ~/keys
 
 It asks for a password with at least 12 characters, and explains how to keep the file. **Read that,** nobody can bring back a lost key. The public key is in `~/keys/maps.key.pub`. If your maps are for many people, make a second key now and keep it in another place, see [Another key](#another-key).
 
-`publish` refuses a key that other users of the computer can read, and one that is in a repository. The disk of Windows has no such rights in WSL (`/mnt/c`), so keep the key in the folder of your Linux user.
+`publish` refuses a key that other users of the computer can read, and one that is in a repository. The disk of Windows has no such rights in WSL (`/mnt/c`), so keep the key in the folder of your Linux user. Most USB sticks have none either: they are good for a copy, but to use it, copy it back into your home folder and say `chmod 600 <file>`.
 
 ## The first maps
 

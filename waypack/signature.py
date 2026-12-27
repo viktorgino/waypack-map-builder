@@ -86,7 +86,11 @@ def check_file(path):
     if status.st_uid != os.getuid():
         raise Wrong(f"{path} belongs to another user")
     if stat.S_IMODE(status.st_mode) & 0o077:
-        raise Wrong(f"Other users can read or change {path}. If nobody has done that, say: chmod 600 {path}")
+        raise Wrong(
+            f"Other users can read or change {path}. If nobody has done that, say: chmod 600 {path}\n"
+            "If the same message comes again, the disk can't store such rights, like most USB sticks. Then copy the "
+            "file into your home folder first, and say it there."
+        )
     if status.st_size > 10_000:
         raise Wrong(f"{path} isn't a key")
     if b"ENCRYPTED PRIVATE KEY" not in path.read_bytes():
