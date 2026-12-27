@@ -327,9 +327,12 @@ local function write_layer()
 end
 
 -- What is above or below other things
-local function write_height(level)
-	-- it is drawn in another way at all levels
-	if find("tunnel") == "1" then AttributeBoolean("tunnel", true) end
+local function write_height(item, level)
+	-- It is drawn in another way at all levels. For water, tunnel=culvert is even more common than tunnel=yes.
+	local tunnel = find("tunnel")
+	if tunnel == "1" or item.layer == "waterway" and (tunnel == "culvert" or tunnel == "flooded") then
+		AttributeBoolean("tunnel", true)
+	end
 	if level < MAX_ZOOM then return end
 	local bridge = find("bridge")
 	if bridge ~= "" and bridge ~= "0" then AttributeBoolean("bridge", true) end
@@ -408,7 +411,7 @@ function way_function()
 				Attribute("type", item.name)
 				write_name(item, level)
 				if ref then write_street(level, ref, network) end
-				write_height(level)
+				write_height(item, level)
 			end
 		elseif item.kind == "area" and closed then
 			local building = item.name == "poly_building"
