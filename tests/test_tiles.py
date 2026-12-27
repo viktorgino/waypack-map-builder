@@ -97,7 +97,7 @@ class Profile(unittest.TestCase):
     def setUpClass(cls):
         extract = Extract(54.10, -4.60)
         extract.node({"place": "town", "name": "Testford", "name:en": "Testford", "name:gv": "Balley Prowal",
-                      "name:fr": "Gué-d'Essai"})  # fmt: skip
+                      "name:fr": "Gué-d'Essai", "name:de": "Testford", "name:xx": "Unknown"})  # fmt: skip
         extract.node({"place": "village", "name": "Testham", "name:gv": "Balley Beg", "name:fr": "Hameau"})
         extract.line(highway="primary", name="Test Road", name__gv="Raad Prowal", name__fr="Rue", maritime="yes")
         border = {"boundary": "administrative", "admin_level": "2"}
@@ -123,9 +123,10 @@ class Profile(unittest.TestCase):
             self.assertAlmostEqual(-4_600_000 + length * 1e6, max(positions), delta=20)
 
     def test_names(self):
-        """In the languages of the region, if they are different"""
+        """In the languages of the region, towns also in the ones of Navit, if they are different"""
         [town, village] = self.tiles.tags("town_label")
-        self.assertEqual({"type": "town_label_2e4", "name": "Testford", "name:gv": "Balley Prowal"}, town)
+        self.assertEqual({"type": "town_label_2e4", "name": "Testford", "name:gv": "Balley Prowal",
+                          "name:fr": "Gué-d'Essai"}, town)  # fmt: skip
         self.assertEqual({"type": "town_label_2e3", "name": "Testham", "name:gv": "Balley Beg"}, village)
         self.assertEqual([{"type": "street_4_city", "name": "Test Road", "name:gv": "Raad Prowal"}],
                          self.tiles.tags("street_4"))  # fmt: skip

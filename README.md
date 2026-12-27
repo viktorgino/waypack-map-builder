@@ -123,7 +123,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 | `check_package` | Checks the files like an app has to do before it opens them |
 | `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, opening hours, how much there is of everything, the size |
 
-What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different.
+What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different. Towns and cities also have the names in the other languages of Navit, `languages.txt`.
 
 ### Road numbers
 

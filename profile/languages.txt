@@ -1,0 +1,5 @@
+# The languages of the interface of Navit. Towns and cities have their names in all of them, if they differ from the one
+# on site. Everything else only has the languages of the region and English.
+# These are the endings of the tags name:* of OpenStreetMap: tl is Filipino, and Norwegian and Chinese have several.
+af ar ast be bg bs ca ckb cs cy da de el en eo es et eu fa fi fil fo fr fy gl he hi hr hu id it ja jv ka kk kn ko ku lb
+lt lv mk ml mn mr nb nds nl nn no pl pms pt ro ru sc si sk sl sq sr sv sw ta te th tl tr uk ur vi zh zh-Hans zh-Hant

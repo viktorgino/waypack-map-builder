@@ -23,11 +23,6 @@ local MAX_LEVELS = 200
 local MAX_SPEED = 200
 -- The country of the region, for the signs beside its roads
 local COUNTRY = os.getenv("WAYPACK_COUNTRY") or ""
--- The tags with names in the languages of the region
-local OTHER_NAMES = {}
-for language in (os.getenv("WAYPACK_LANGUAGES") or ""):gmatch("%S+") do
-	table.insert(OTHER_NAMES, "name:" .. language)
-end
 -- Navit uses the next one for the zooms between these. Tiles for each zoom would nearly double the size of the map.
 -- They have to be the same as in waypack/tiles.py.
 local LEVELS = { 14, 12, 10, 8, 6, 4, 2, 0 }
@@ -40,6 +35,18 @@ local function lines_of(name)
 	end
 	return ret
 end
+
+-- The tags with names, in the languages of the region and in the ones of Navit
+local function names_in(languages)
+	local ret, known = {}, {}
+	for language in languages:gmatch("%S+") do
+		if not known[language] then table.insert(ret, "name:" .. language) end
+		known[language] = true
+	end
+	return ret
+end
+local OTHER_NAMES = names_in(os.getenv("WAYPACK_LANGUAGES") or "")
+local TOWN_NAMES = names_in((os.getenv("WAYPACK_LANGUAGES") or "") .. " " .. table.concat(lines_of("languages.txt"), " "))
 
 local LAYERS = {
 	street = "street", ramp = "street", highway = "street", roundabout = "street", living = "street",
@@ -225,9 +232,9 @@ end
 
 local function write_name(item, level)
 	if not item.name_zoom or level < item.name_zoom then return end
-	local name = Find("name")
+	local name, place = Find("name"), Find("place")
 	text("name", name)
-	for _, key in ipairs(OTHER_NAMES) do
+	for _, key in ipairs((place == "city" or place == "town") and TOWN_NAMES or OTHER_NAMES) do
 		local other = Find(key)
 		if other ~= name then text(key, other) end
 	end
