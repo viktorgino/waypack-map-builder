@@ -13,12 +13,14 @@ Nothing is guessed. A rule for a part of the days that the format can't say, lik
 value: a shop that seems to be open and isn't is worse than one that says nothing.
 
 The texts come from strangers. The program ends if one of them needs too much time or memory, and evaluate() below, the
-other side of the two pipes, goes on with the next one.
+other side of the two pipes, goes on with the next one. Only the time of the processor counts, so the map doesn't depend
+on what else the computer has to do.
 """
 
 import datetime
 import itertools
 import json
+import os
 import re
 import resource
 import signal
@@ -30,10 +32,11 @@ from collections import Counter
 
 # No value of OpenStreetMap is longer
 MAX_TEXT = 255
-SECONDS = 1  # of the processor for one text. All 46,000 different ones of England together need 9.
+SECONDS = 1  # of the processor for one text. All 46,000 different ones of England together need 9 to 20.
 MEMORY = 1 << 30
-STANDSTILL = 10  # seconds of a clock without any result
-MAX_KILLED = 200
+MAX_KILLED = 400  # each text can do it twice
+INTERVAL = 10  # seconds of a clock, how often somebody looks whether there are new results
+MAX_INTERVALS = 60  # without any
 # The limits of the reader in Navit
 MAX_VALUE, MAX_SEASONS, MAX_RANGES = 4000, 50, 400
 
@@ -606,52 +609,81 @@ def main(date):
 # ---------------------------------------------------------------------------------------------------------------------
 
 
+def processor_time(process):
+    """In seconds"""
+    with open(f"/proc/{process.pid}/stat", encoding="ascii", errors="replace") as file:
+        fields = file.read().rpartition(")")[2].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
 def run(texts, date):
-    """Returns the results of the program until it ended, and whether something has killed it"""
-    results, finished = [], threading.Event()
+    """Returns the results of the program until it ended, and why it ended if that was too early"""
+    results, finished, reasons = [], threading.Event(), []
 
     def watch(process):
         """The program stops itself, but it can't if something is wrong with the timers of the system"""
-        before = -1
-        while not finished.wait(STANDSTILL):
-            if len(results) == before:
-                process.kill()
-            before = len(results)
+        before, used, intervals = -1, 0, 0
+        while not finished.wait(INTERVAL):
+            if len(results) != before:
+                before, used, intervals = len(results), processor_time(process), 0
+                continue
+            intervals += 1
+            if processor_time(process) - used > SECONDS:
+                reasons.append("too slow")
+            elif intervals >= MAX_INTERVALS:
+                reasons.append("standstill")
+            else:
+                continue  # the computer is busy with something else
+            return process.kill()
 
     with tempfile.TemporaryFile("w+", encoding="ascii") as source:
         source.writelines(json.dumps(text) + "\n" for text in texts)
         source.seek(0)
         command = [sys.executable, *COMMAND, date]
         with subprocess.Popen(command, stdin=source, stdout=subprocess.PIPE, encoding="ascii") as process:
-            threading.Thread(target=watch, args=(process,), daemon=True).start()
+            watcher = threading.Thread(target=watch, args=(process,), daemon=True)
+            watcher.start()
             try:
                 results.extend(tuple(json.loads(line)) for line in process.stdout if line.endswith("\n"))
             finally:
                 finished.set()
+                watcher.join()
     if process.returncode > 0 or process.returncode == 0 and len(results) != len(texts):
         raise SystemExit("The opening hours can't be evaluated")
-    return results, process.returncode < 0
+    if process.returncode == 0:
+        return results, None
+    if "standstill" in reasons:
+        raise SystemExit("The evaluation of the opening hours doesn't get any time of the processor")
+    if process.returncode == -signal.SIGPROF:
+        reasons.append("too slow")
+    return results, (reasons or ["killed" if process.returncode == -signal.SIGKILL else "crash"])[0]
 
 
 def evaluate(texts, date):
     """
-    Evaluates all texts in one process of this program. If it ends, the text that it was busy with is left out, and a
-    new process goes on.
+    Evaluates all texts in one process of this program. If it ends, a new process goes on. It tries the text again that
+    the first one was busy with: a computer that stood still counts that as time of the processor as well. Only a text
+    that ends the program twice is left out.
 
     :param texts: pairs of a text and whether it is a kind of place that is often open after midnight
     :param date: of the data, YYYYMMDD
     :return: {pair: (value or None, why there is none)}
     """
-    ret, rest = {}, list(dict.fromkeys(texts))
+    ret, rest, suspect = {}, list(dict.fromkeys(texts)), None
     for _ in range(MAX_KILLED):
-        results, is_killed = run(rest, date)
+        results, why = run(rest, date)
         ret |= zip(rest, results)
-        if not is_killed:
+        if not why:
             return ret
         rest = rest[len(results) :]
-        if rest:
-            ret[rest.pop(0)] = None, "too slow"
-    raise SystemExit(f"The evaluation of the opening hours was killed {MAX_KILLED} times")
+        if rest and rest[0] != suspect:
+            suspect = rest[0]
+        elif rest:
+            if why == "killed":
+                # that isn't about the text, the memory of the computer is full
+                raise SystemExit("Something has killed the evaluation of the opening hours twice")
+            ret[rest.pop(0)] = None, why
+    raise SystemExit(f"The evaluation of the opening hours ended too early {MAX_KILLED} times")
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import tempfile
 import unittest
 from unittest import mock
 
@@ -159,25 +160,53 @@ class Hours(unittest.TestCase):
 
 
 class ProgramThatEnds(unittest.TestCase):
-    def evaluate(self, seconds, standstill):
-        """The one that evaluates is replaced by one that needs forever for one of the texts"""
+    def evaluate(self, slow, seconds=1, **limits):
+        """The one that evaluates is replaced by one that does something else for the text "slow" """
         program = f"""if 1:
+            import os, signal, time
+            from pathlib import Path
             from waypack import hours
-            hours.make_evaluator = lambda today: lambda text, late: sum(iter(int, 1)) if text == "slow" else text
+            def value(text, late):
+                if text == "slow":
+                    {slow}
+                return text
+            hours.make_evaluator = lambda today: value
             hours.SECONDS = {seconds}
             hours.main("20260101")"""
         texts = [(text, False) for text in ("a", "slow", "b", "slow too", "c")]
-        with mock.patch.multiple(hours, COMMAND=["-c", program], STANDSTILL=standstill):
+        with mock.patch.multiple(hours, COMMAND=["-c", program], **limits):
             results = hours.evaluate(texts, "20260101")
-        self.assertEqual([("a", ""), (None, "too slow"), ("b", ""), ("slow too", ""), ("c", "")],
-                         [results[text] for text in texts])  # fmt: skip
+        self.assertEqual([("a", ""), ("b", ""), ("slow too", ""), ("c", "")],
+                         [results[text] for text in texts if text[0] != "slow"])  # fmt: skip
+        return results["slow", False]
 
     def test_goes_on(self):
         """A text for which the program is stopped is left out, and the others still have their value"""
-        self.evaluate(0.1, 100)
+        self.assertEqual((None, "too slow"), self.evaluate("sum(iter(int, 1))", seconds=0.1))
 
     def test_without_the_timer_of_the_system(self):
-        self.evaluate(0, 0.5)
+        self.assertEqual((None, "too slow"), self.evaluate("sum(iter(int, 1))", seconds=0, INTERVAL=0.2, SECONDS=0.3))
+
+    def test_crash(self):
+        self.assertEqual((None, "crash"), self.evaluate("os.abort()"))
+
+    def test_busy_computer(self):
+        """If the program has to wait for a long time, each text still has its value"""
+        self.assertEqual(("slow", ""), self.evaluate("time.sleep(1.5)", INTERVAL=0.1))
+
+    def test_killed_once(self):
+        """After a standstill of the computer, the time of the processor can be wrong. The text is tried again."""
+        for name in ("SIGPROF", "SIGKILL"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                file = f"Path({folder!r}, 'x')"
+                slow = f"{file}.exists() or ({file}.touch(), os.kill(os.getpid(), signal.{name}))"
+                self.assertEqual(("slow", ""), self.evaluate(slow))
+
+    def test_no_map_after_a_standstill(self):
+        """A map in which something is missing by chance is worse than none"""
+        for slow in ("time.sleep(100)", "os.kill(os.getpid(), signal.SIGKILL)"):
+            with self.subTest(slow), self.assertRaises(SystemExit):
+                self.evaluate(slow, INTERVAL=0.1, MAX_INTERVALS=5)
 
 
 class Week(unittest.TestCase):
