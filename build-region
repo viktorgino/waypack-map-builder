@@ -2,12 +2,14 @@
 # Makes the Waypack of a region in a container, so nothing has to be installed except Podman or Docker.
 #
 #   ./build-region <region id> <extract.osm.pbf> <output folder> [--water <file>] [--number <1-99>]
-#                  [--replace] [--keep]
+#                  [--replace] [--keep] [--only search|tiles|routing|finish]
 #
 #   --water   water-polygons-split-4326.zip, if it is there already
 #   --number  for another build of the same data, from 1 on
 #   --replace deletes a finished build of the same data and number first, only for trying changes of this program
 #   --keep    doesn't delete the work folder
+#   --only    makes one of the three parts, so that several computers can work on a large region. "finish" makes the map
+#             when all parts are in <output folder>/<region id>/<build>-parts
 #
 # The first run also makes the image. After that the network is only needed for the water polygons, 0.9 GB, which are
 # kept in <output folder>/cache.
@@ -36,6 +38,7 @@ water=
 number=1
 replace=
 keep=
+only=
 while [ $# -gt 0 ]; do
     case $1 in
         --water) [ $# -ge 2 ] || usage; water=$(file "$2"); shift ;;
@@ -44,6 +47,8 @@ while [ $# -gt 0 ]; do
         --number=*) number=${1#*=} ;;
         --replace) replace=--replace ;;
         --keep) keep=--keep ;;
+        --only) [ $# -ge 2 ] || usage; only=$2; shift ;;
+        --only=*) only=${1#*=} ;;
         *) usage ;;
     esac
     shift
@@ -62,4 +67,5 @@ esac
 # shellcheck disable=SC2086
 exec "$engine" run --rm --security-opt label=disable $user ${SOURCE_DATE_EPOCH:+--env SOURCE_DATE_EPOCH} \
     --volume "$output:$output" --volume "$extract:$extract:ro" ${water:+--volume "$water:$water:ro"} \
-    waypack-map-builder "$region" "$extract" "$output" --number "$number" $replace $keep ${water:+--water "$water"}
+    waypack-map-builder "$region" "$extract" "$output" --number "$number" $replace $keep ${only:+--only "$only"} \
+    ${water:+--water "$water"}

@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import shutil
 import signal
 import subprocess
@@ -37,6 +38,8 @@ class Steps:
             raise SystemExit(f"{name} failed")
         if name == "extract":
             arguments[1].write_text("objects")
+        elif name in ("index", "routing"):
+            arguments[-1].write_text(name)
         elif name == "tiles":
             pretend(arguments[-1], self.tiles_size)
         elif name == "manifest":
@@ -59,6 +62,9 @@ class Folders(unittest.TestCase):
     def build(self, steps=Steps, *options):
         command = ["build-region", "gb-wls", str(self.extract), str(self.folder / "out"), "--water", str(self.water),
                    *options]  # fmt: skip
+        return self.run_with(steps, command)
+
+    def run_with(self, steps, command):
         text = io.StringIO()
         with (mock.patch.object(build, "Steps", steps), mock.patch.object(sys, "argv", command),
               mock.patch.object(build, "time_of", lambda _: "2026-11-01T21:21:36Z"),
@@ -120,6 +126,60 @@ class Folders(unittest.TestCase):
         text = self.build(type("Large", (Steps,), {"tiles_size": 1_900_000_000}))
         self.assertRegex(text, r"Warning: the .waypack file with all parts has 1,900,\d+,\d+ bytes")
         self.assertIn("car", self.names())
+
+    def test_parts_on_several_computers(self):
+        for part in ("tiles", "routing"):
+            self.build(Steps, "--only", part)
+        self.assertEqual(["parts"], self.names())
+        with self.assertRaisesRegex(SystemExit, "doesn't have the finished part 'search' yet"):
+            self.build(Steps, "--only", "finish")
+        self.build(Steps, "--only", "search")
+        parts = self.output / "2026110101-parts"
+        self.assertEqual(["routing.json", "routing.tar", "search.json", "search.sqlite", "tiles.json", "tiles.pmtiles"],
+                         sorted(path.name for path in parts.iterdir()))  # fmt: skip
+        self.water.unlink()  # only the tiles need it
+        command = ["build-region", "gb-wls", str(self.extract), str(self.folder / "out"), "--only", "finish"]
+        self.run_with(Steps, command)
+        self.assertEqual(["car", "counts.json", "download", "report.json"], self.names())
+        self.assertEqual("index", (self.output / "2026110101-car" / "search.sqlite").read_text())
+        # the report is the same as of a build on one computer
+        report = json.loads((self.output / "2026110101-report.json").read_text())
+        self.assertEqual({"data.osm.pbf", "water.zip"}, set(report["inputs"]))
+        self.assertEqual({"extract", "index", "sea", "tiles", "routing", "manifest", "check_package", "check_content"},
+                         set(report["steps"]))  # fmt: skip
+
+    def test_parts_that_do_not_fit(self):
+        for part in ("search", "tiles", "routing"):
+            self.build(Steps, "--only", part)
+        parts = self.output / "2026110101-parts"
+        content = (parts / "routing.tar").read_text()
+        (parts / "routing.tar").write_text("damaged")
+        with self.assertRaisesRegex(SystemExit, "routing.tar is damaged"):
+            self.build(Steps, "--only", "finish")
+        (parts / "routing.tar").write_text(content)
+        self.extract.write_text("other data")
+        with self.assertRaisesRegex(SystemExit, "was made from other data"):
+            self.build(Steps, "--only", "finish")
+        self.extract.write_text("data")
+        # a failed check leaves the parts, so that not everything has to be made again
+        with self.assertRaisesRegex(SystemExit, "check_content failed"):
+            self.build(type("Fails", (Steps,), {"fails": "check_content"}), "--only", "finish")
+        self.assertEqual(["parts", "work"], self.names())
+        self.build(Steps, "--only", "finish")
+        self.assertIn("car", self.names())
+
+    def test_part_that_fails(self):
+        self.build(Steps, "--only", "tiles")
+        with self.assertRaisesRegex(SystemExit, "tiles failed"):
+            self.build(type("Fails", (Steps,), {"fails": "tiles"}), "--only", "tiles")
+        with self.assertRaisesRegex(SystemExit, "doesn't have the finished part 'tiles' yet"):
+            self.build(Steps, "--only", "finish")
+
+    def test_part_that_is_too_large(self):
+        steps = type("Large", (Steps,), {"tiles_size": 2_000_000_000})
+        with self.assertRaisesRegex(SystemExit, "Split the region"):
+            self.build(steps, "--only", "tiles")
+        self.assertFalse((self.output / "2026110101-parts" / "tiles.json").exists())
 
     def test_two_at_once(self):
         with build.lock(self.output / ".lock"):

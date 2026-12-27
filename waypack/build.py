@@ -1,13 +1,17 @@
 """Makes the Waypack of a region from an extract of OpenStreetMap: tiles, search index, routes and manifest.
 
     python3 -m waypack.build <region id> <extract.osm.pbf> <output folder> [--water <file>] [--number <1-99>]
-                             [--replace] [--keep]
+                             [--replace] [--keep] [--only search|tiles|routing|finish]
 
     <output>/<region>/<build>-car/          the package as Navit opens it
     <output>/<region>/<build>-download/     the same for a server, compressed
     <output>/<region>/<build>-report.json   time, memory and disk space of each step
     <output>/<region>/<build>-counts.json   how much of everything is in it, for comparing the next build with it
     <output>/<region>/<build>-work/         only while it is running, and afterwards if something went wrong
+    <output>/<region>/<build>-parts/        only with --only: the files that are finished, and what they were made from
+
+The search index, the tiles and the routes don't need each other. With --only each of them can be made on another
+computer, and "finish" makes the package of them when all are in the folder "-parts".
 
 The first two only get their names after all checks. Each step is a program of its own, so its memory is free again
 afterwards, and it can be tried alone. This file only knows their order.
@@ -32,6 +36,7 @@ from pathlib import Path
 from waypack import regions
 from waypack.package import MANIFEST, PARTS, VARIANT, check_download, sha256
 
+FINISH = "finish"
 WATER = "https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip"
 
 
@@ -146,11 +151,87 @@ def parse_arguments():
     parser.add_argument("--number", type=int, default=1, help="for another build of the same data, from 1 on")
     parser.add_argument("--replace", action="store_true", help="delete a finished build with the same number first")
     parser.add_argument("--keep", action="store_true", help="don't delete the work folder")
+    parser.add_argument("--only", choices=[*PARTS, FINISH], help="make one part, or the package of finished parts")
     return parser.parse_args()
 
 
 def stop(number, _):
     raise SystemExit(f"Stopped by signal {number}")
+
+
+def make_part(part, steps, region, build, osm_time, inputs, work, result):
+    """
+    :param inputs: the extract, and the water polygons for the tiles
+    :param result: the file of the part
+    """
+    extract, *water = inputs
+    if part == "search":
+        steps.run("extract", extract, work / "objects.pickle")
+        steps.run("index", region.id, build, work / "objects.pickle", result)
+        (work / "objects.pickle").unlink()
+    elif part == "tiles":
+        seas = work / "sea.geojson", work / "sea-pieces.geojson"
+        steps.run("sea", region.id, *water, *seas)
+        steps.run("tiles", region.id, extract, *seas, work, result)
+        # The tiles are most of the download and aren't compressed any more. The other steps of a large region take hours.
+        check_download([result])
+    else:
+        steps.run("routing", region.id, build, osm_time[:10], extract, work, result)
+
+
+def make_single_part(part, region, extract, osm_time, build, folder, arguments):
+    """For --only: the file goes into the folder "-parts", with a note that says what it was made from"""
+    work, parts = folder / f"{build}-work", folder / f"{build}-parts"
+    inputs = [extract, find_water(arguments)] if part == "tiles" else [extract]
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    parts.mkdir(exist_ok=True)
+    result, note = parts / PARTS[part], parts / f"{part}.json"
+    # The note is the last one, because it says that the part is finished
+    note.unlink(missing_ok=True)
+    print(f"{region.name['en']}, build {build}, data of {osm_time}, only the part '{part}'", flush=True)
+    sums = {path.name: sha256(path) for path in inputs}
+    steps = Steps(work)
+    make_part(part, steps, region, build, osm_time, inputs, work, work / result.name)
+    (work / result.name).replace(result)
+    content = {"extract": sums[extract.name], "sha256": sha256(result), "inputs": sums, "steps": steps.report}
+    text = json.dumps(content, indent=2)
+    (work / note.name).write_text(text + "\n", encoding="utf-8")
+    (work / note.name).replace(note)
+    if not arguments.keep:
+        shutil.rmtree(work)
+    print(f"\nFinished: {result}")
+
+
+def take_parts(parts, extract, device):
+    """
+    Puts the finished parts into the package. All of them have to be from the same data, otherwise the search would
+    find places that aren't on the map.
+
+    :return: what they were made from, and what their steps needed
+    """
+    inputs, report = {extract.name: sha256(extract)}, {}
+    for part, name in PARTS.items():
+        if not (parts / f"{part}.json").is_file():
+            raise SystemExit(f"{parts} doesn't have the finished part '{part}' yet, --only {part} makes it")
+        note = json.loads((parts / f"{part}.json").read_bytes())
+        if note["extract"] != inputs[extract.name]:
+            raise SystemExit(f"{parts / name} was made from other data than {extract.name}")
+        # not a copy, because the parts of a large region need gigabytes
+        os.link(parts / name, device / name)
+        if note["sha256"] != sha256(device / name):
+            raise SystemExit(f"{parts / name} is damaged")
+        inputs |= note["inputs"]
+        report |= note["steps"]
+    return inputs, report
+
+
+def find_water(arguments):
+    if arguments.water:
+        return arguments.water
+    water = arguments.output.resolve() / "cache" / "water-polygons-split-4326.zip"
+    get_water(water)
+    return water
 
 
 def make(region, extract, osm_time, build, folder, arguments):
@@ -163,9 +244,7 @@ def make(region, extract, osm_time, build, folder, arguments):
     )
     if package.exists() and not arguments.replace:
         raise SystemExit(f"{package} is there already. A finished build is never changed, --number makes another one.")
-    water = arguments.water or arguments.output.resolve() / "cache" / "water-polygons-split-4326.zip"
-    if not arguments.water:
-        get_water(water)
+    water = None if arguments.only == FINISH else find_water(arguments)
     # from a build that has failed, or that was stopped before its package had its name
     for path in (work, downloads):
         shutil.rmtree(path, ignore_errors=True)
@@ -179,19 +258,15 @@ def make(region, extract, osm_time, build, folder, arguments):
     for path in (report, counts):
         path.unlink(missing_ok=True)
     print(f"{region.name['en']}, build {build}, data of {osm_time}", flush=True)
-    inputs = {path.name: sha256(path) for path in (extract, water)}
 
     steps = Steps(work)
-    parts = {part: device / name for part, name in PARTS.items()}
-    steps.run("extract", extract, work / "objects.pickle")
-    steps.run("index", region.id, build, work / "objects.pickle", parts["search"])
-    (work / "objects.pickle").unlink()
-    seas = work / "sea.geojson", work / "sea-pieces.geojson"
-    steps.run("sea", region.id, water, *seas)
-    steps.run("tiles", region.id, extract, *seas, work, parts["tiles"])
-    # The tiles are most of the download and aren't compressed any more. The other steps of a large region take hours.
-    check_download([parts["tiles"]])
-    steps.run("routing", region.id, build, osm_time[:10], extract, work, parts["routing"])
+    if arguments.only == FINISH:
+        inputs, steps.report = take_parts(folder / f"{build}-parts", extract, device)
+    else:
+        inputs = {path.name: sha256(path) for path in (extract, water)}
+        for part in ("search", "tiles", "routing"):
+            needed = [extract, water] if part == "tiles" else [extract]
+            make_part(part, steps, region, build, osm_time, needed, work, device / PARTS[part])
     steps.run("manifest", region.id, build, osm_time, device, load)
     steps.run("check_package", device, load)
     steps.run("check_content", region.id, extract, device, load, work / "counts.json")
@@ -208,6 +283,8 @@ def make(region, extract, osm_time, build, folder, arguments):
     device.rename(package)
     if not arguments.keep:
         shutil.rmtree(work)
+        if arguments.only == FINISH:
+            shutil.rmtree(folder / f"{build}-parts")
     if warning:
         print(f"\n{warning}")
     print(f"\nFinished: {package}")
@@ -230,7 +307,10 @@ def main():
     folder = arguments.output.resolve() / region.id
     # two builds at once would write into the same files
     with lock(folder / ".lock"):
-        make(region, extract, osm_time, build, folder, arguments)
+        if arguments.only in PARTS:
+            make_single_part(arguments.only, region, extract, osm_time, build, folder, arguments)
+        else:
+            make(region, extract, osm_time, build, folder, arguments)
 
 
 if __name__ == "__main__":
