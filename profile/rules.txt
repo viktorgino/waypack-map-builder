@@ -6,6 +6,8 @@
 # The first word says what a rule is for: n = nodes, w = ways and areas, ? = nodes, and a point in the middle of an area.
 # The second word has the tags that are needed, * is any value. The rule with the most tags is used. If there are
 # several of them the object becomes several items.
+#
+# The borders of countries and states aren't here, tiles.lua takes them from the relations.
 
 ? addr:housenumber=*                                                            house_number
 ? aeroway=aerodrome                                                             poi_airport
@@ -177,7 +179,6 @@ w amenity=grave_yard                                                            
 w amenity=parking                                                               poly_car_parking
 w amenity=place_of_worship                                                      poly_building
 w amenity=university                                                            poly_university
-w boundary=administrative,admin_level=2                                         border_country
 w boundary=civil                                                                border_civil
 w boundary=national_park                                                        border_national_park
 w boundary=political                                                            border_political

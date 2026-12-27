@@ -197,15 +197,25 @@ local function is_visible(size, level, building)
 	return pixels >= (building and MIN_BUILDING or level <= OVERVIEW and MIN_AREA_OVERVIEW or MIN_AREA)
 end
 
--- The networks of the routes that a way belongs to, by their numbers
+-- What the relations of a way say about it: the highest border, and the networks of the routes by their numbers.
+-- Borders on water are left out, like the one that goes around an island in the sea.
 local function read_relations()
-	local routes = {}
+	local border, routes = nil, {}
 	while true do
 		local relation = NextRelation()
 		if not relation then break end
-		routes[FindInRelation("ref"):gsub("%s", "")] = FindInRelation("network")
+		if FindInRelation("boundary") == "administrative" then
+			if FindInRelation("admin_level") == "2" then
+				border = "border_country"
+			else
+				border = border or "border_state"
+			end
+		else
+			routes[FindInRelation("ref"):gsub("%s", "")] = FindInRelation("network")
+		end
 	end
-	return routes
+	if border and (find("maritime") == "1" or Find("natural") == "coastline") then border = nil end
+	return types[border], routes
 end
 
 -- The kind of a road number, see networks.txt
@@ -312,17 +322,21 @@ function node_function()
 	end
 end
 
--- For countries without rules in networks.txt the numbered routes
+-- The borders, and for countries without rules in networks.txt the numbered routes
 function relation_scan_function()
-	if #networks > 0 or Find("route") ~= "road" or Find("ref") == "" then return end
-	if Find("network"):find("^[^;]+$") then Accept() end
+	if Find("boundary") == "administrative" then
+		if Find("admin_level"):find("^[234]$") then Accept() end
+	elseif #networks == 0 and Find("route") == "road" and Find("ref") ~= "" and Find("network"):find("^[^;]+$") then
+		Accept()
+	end
 end
 
 function way_function()
 	local closed = IsClosed()
-	local routes = read_relations()
-	for _, item in pairs(matches(rules.w)) do
-		-- borders on water are left out, like the one that goes around an island in the sea
+	local border, routes = read_relations()
+	local items = matches(rules.w)
+	if border then items[border.name] = border end
+	for _, item in pairs(items) do
 		if item.kind == "line" and not (item.is_border and find("maritime") == "1") then
 			local ref, network
 			if item.layer == "street" then ref, network = read_numbers(routes) end

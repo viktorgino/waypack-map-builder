@@ -96,17 +96,27 @@ class Profile(unittest.TestCase):
                       "name:fr": "Gué-d'Essai"})  # fmt: skip
         extract.node({"place": "village", "name": "Testham", "name:gv": "Balley Beg", "name:fr": "Hameau"})
         extract.line(highway="primary", name="Test Road", name__gv="Raad Prowal", name__fr="Rue", maritime="yes")
-        extract.line(0.011, boundary="administrative", admin_level="2")
-        extract.line(0.015, boundary="administrative", admin_level="2", maritime="yes")
+        border = {"boundary": "administrative", "admin_level": "2"}
+        cls.lengths = {"country": 0.011, "state": 0.013}
+        both, untagged = extract.line(0.011, **border), extract.line(0.013)
+        water, coast = extract.line(0.015, **border, maritime="yes"), extract.line(0.015, natural="coastline")
+        county, alone = extract.line(0.015, boundary="administrative", admin_level="6"), extract.line(0.015, **border)
+        extract.relation([both, water, coast], type="boundary", **border)
+        extract.relation([both, untagged, water], type="boundary", boundary="administrative", admin_level="4")
+        extract.relation([county], type="boundary", boundary="administrative", admin_level="6")
+        extract.relation([alone], type="boundary", boundary="maritime", admin_level="2")
         cls.tiles = Tiles("im", extract)
 
-    def test_no_borders_on_water(self):
-        """Only the one on land is there, which is shorter"""
-        borders = [(tile, feature) for tile, feature in self.tiles.features if feature.tags["type"] == "border_country"]
-        self.assertLessEqual({14, 12, 10}, {tile[0] for tile, _ in borders})
-        ends = [position_in(tile, x, y, feature.extent)[1] for tile, feature in borders if tile[0] == 14
-                for line in vector_tile.lines(feature) for x, y in line]  # fmt: skip
-        self.assertAlmostEqual(-4_589_000, max(ends), delta=20)
+    def test_borders(self):
+        """They come from the relations of countries and states. There are none on water, and none of counties."""
+        for name, length in self.lengths.items():
+            borders = [(tile, feature) for tile, feature in self.tiles.features
+                       if feature.tags["type"] == f"border_{name}"]  # fmt: skip
+            self.assertLessEqual({14, 12, 10}, {tile[0] for tile, _ in borders})
+            positions = [position_in(tile, x, y, feature.extent)[1] for tile, feature in borders if tile[0] == 14
+                         for line in vector_tile.lines(feature) for x, y in line]  # fmt: skip
+            self.assertAlmostEqual(-4_600_000, min(positions), delta=20)
+            self.assertAlmostEqual(-4_600_000 + length * 1e6, max(positions), delta=20)
 
     def test_names(self):
         """In the languages of the region, if they are different"""

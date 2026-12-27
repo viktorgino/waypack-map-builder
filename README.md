@@ -131,6 +131,10 @@ For a shield, a map has to know more than the number: the A470 in Wales has a gr
 
 OpenStreetMap has a place for this, the route relations, but in Great Britain hardly any of them says it: of 10,499 parts of white A roads in Wales not a single one. The class of the road and the form of the number do. How, is different in each country, so `profile/networks.txt` has the rules for each one. If no rule fits there is no network, for example on slip roads with an A number, where about 5 % would be wrong. For a country without rules the network of the route relation is used, if there is one.
 
+### Borders
+
+The borders of countries and states are the ways of their relations (`admin_level` 2, 3 and 4). Those at sea are left out, they have the tag `maritime=yes` or are the coastline.
+
 ### Opening hours
 
 OpenStreetMap has opening hours as a text like `Mo-Fr 09:00-17:00; Dec 25 off`, and mappers write it in thousands of ways. An app on a small device shouldn't have to understand all of them, so `hours` turns each text into the open minutes of a week, with seasons if there are any. [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) reads the texts. The 110,000 of them in England take less than half a minute.
