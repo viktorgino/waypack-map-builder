@@ -47,6 +47,8 @@ podman rmi localhost/waypack-programs:<tag of an old one>
 
 The map only works with a version of Navit that knows the format `waypack`.
 
+**To offer maps to others,** `./publish` makes a signed folder for a web server or for the releases of a GitHub repository, see [PUBLISHING.md](PUBLISHING.md).
+
 ### Trying a change
 
 The Isle of Man is a real region, and small enough to be built after each change:
@@ -93,7 +95,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 
 `regions/regions.json` has the list, at the moment Wales (`gb-wls`), Scotland (`gb-sct`), England (`gb-eng`) and the Isle of Man (`im`). A new one needs:
 
-1. **An entry in the list:** names, the group that it belongs to if there is one, countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive and what its postcodes look like. If Valhalla says that a time zone "can't be resolved", `timezone_links` needs the name of the one that it belongs to: `Europe/Isle_of_Man` always has the same time as `Europe/London`. A region with several countries or time zones isn't possible yet, the build says so.
+1. **An entry in the list:** names, the group that it belongs to (`parent`, another entry in `groups`, and a group can be in another one), countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive and what its postcodes look like. If Valhalla says that a time zone "can't be resolved", `timezone_links` needs the name of the one that it belongs to: `Europe/Isle_of_Man` always has the same time as `Europe/London`. A region with several countries or time zones isn't possible yet, the build says so.
 2. **Its outline,** `regions/<id>/outline.geojson`, made from the border relation:
    ```sh
    curl https://api.openstreetmap.org/api/0.6/relation/58437/full > relation.osm
@@ -144,6 +146,8 @@ The log of `index` says how many places have which result. `share` in `checks.js
 Mappers write the power of a charger as `50 kW`, `50kW`, `50`, `50000` or `350 kW;40 kW`. `plugs` makes one text of all plugs, like `ccs:350,type2:22`, so that an app can look for "CCS with 50 kW or more". A power that can't be read or that isn't possible, like `32 A`, 150 kW for Type 2 or 2 kW for CCS, is left out, and the log of `index` lists these. The tags of OpenStreetMap are still there as well.
 
 **Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well. Tilemaker and Valhalla only get one thread for this, with several the results were different.
+
+**A secret key doesn't belong into this repository.** `check-no-keys` looks for files that could be one, and `test-region` runs it. Git can do that before each commit: `ln -s ../../check-no-keys .git/hooks/pre-commit`
 
 **Tests** of the programs, without a map (`test-region` runs them as well):
 
