@@ -55,7 +55,7 @@ The Isle of Man is a real region, and small enough to be built after each change
 ./test-region
 ```
 
-This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes about a minute.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 320 MB have to be loaded for it. It needs 3 GB of memory and 3 GB of disk space.
+This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes about two minutes.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 320 MB have to be loaded for it. It needs 3 GB of memory and 3 GB of disk space.
 
 - **The data is always the same,** so the map only changes if the program does. It is the extract of 1 January 2026 (6 MB), because Geofabrik keeps the ones of this day for years and deletes others after some months. Its checksum is in `test-region`.
 - **The sea** comes from `tests/isle-of-man/water-polygons.zip`. That is the part around the island of the water polygons of 24 December 2026, made with `waypack/water_part.py`. The sea is the same as with the whole file, byte by byte.
