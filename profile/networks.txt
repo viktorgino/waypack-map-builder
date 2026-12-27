@@ -7,7 +7,8 @@
 #   4. the network. It only says what the road is. Which colours that has is decided by the app that draws the map.
 #
 # If no rule fits, the number has no network: no shield is better than a wrong one. If the country has no rules at all,
-# the network is the one of the route relation with the same number, as it is in OpenStreetMap.
+# the network is the one of the route relation with the same number, as it is in OpenStreetMap, but only if there aren't
+# several that say different things.
 # Only the numbers in the tag "ref" are shown. The one of a European road (int_ref) is added if a rule fits to it, so a
 # country with green E signs needs a line for E#.
 

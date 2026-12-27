@@ -189,6 +189,17 @@ class Roads(unittest.TestCase):
         self.assertEqual([("D 7", "XX:any"), ("D 7;D 8", None)],
                          self.numbers("im", (54.10, -4.60), [("trunk", "D 7"), ("trunk", "D 7;D 8")], ""))  # fmt: skip
 
+    def test_routes_that_contradict_each_other(self):
+        """The order of the relations doesn't decide, there is no network then"""
+        extract = Extract(54.10, -4.60)
+        for name, networks in (("both", "AB"), ("turned", "BA"), ("three", "ABA"), ("twice", "AA")):
+            way = extract.line(highway="trunk", name=name, ref="7")
+            for network in networks:
+                extract.relation([way], type="route", route="road", ref="7", network=network)
+        found = Tiles("im", extract, "").by_name()
+        self.assertEqual({"both": None, "turned": None, "three": None, "twice": "A"},
+                         {name: tags.get("network") for name, tags in found.items()})  # fmt: skip
+
     def test_other_facts(self):
         """At level 14 only, except for the number and what is underground"""
         extract = Extract(54.10, -4.60)

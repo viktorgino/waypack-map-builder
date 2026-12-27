@@ -261,7 +261,9 @@ local function read_relations()
 				border = border or "border_state"
 			end
 		else
-			routes[FindInRelation("ref"):gsub("%s", "")] = FindInRelation("network")
+			-- Two routes with the same number and different networks: nobody knows which of them the road is
+			local number, network = FindInRelation("ref"):gsub("%s", ""), FindInRelation("network")
+			routes[number] = (routes[number] or network) == network and network or ""
 		end
 	end
 	if border and (find("maritime") == "1" or Find("natural") == "coastline") then border = nil end
