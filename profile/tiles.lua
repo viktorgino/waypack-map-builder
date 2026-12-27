@@ -401,6 +401,8 @@ function way_function()
 	local border, routes = read_relations()
 	local items = matches(rules.w)
 	if border then items[border.name] = border end
+	-- A garage in a car park or a museum in a ruin is a building as well, although another rule fits better to it
+	if closed and Find("building") ~= "" and find("building") ~= "0" then items.poly_building = types.poly_building end
 	for _, item in pairs(items) do
 		if item.kind == "line" and not (item.is_border and find("maritime") == "1") then
 			local ref, network

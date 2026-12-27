@@ -135,6 +135,8 @@ OpenStreetMap has a place for this, the route relations, but in Great Britain ha
 
 `height`, `min_height`, `levels`, `min_level`, `maxspeed` (always km/h) and `lanes` are only there if OpenStreetMap has them in a form that can be read in one way only: `30 ft`, `6'6"`, `10,5` and `20 mph` are converted, `approx 10`, `10-12`, `1,200`, a building of 2,000 m or a limit of 400 are left out. `building` is one of five words for buildings without a height, see `profile/buildings.txt`.
 
+An object gets the types of the rule that fits best, but whatever has `building=*` is a building as well. A garage that is mapped as a car park is there twice, as `poly_car_parking` and as `poly_building`.
+
 ### Borders
 
 The borders of countries and states are the ways of their relations (`admin_level` 2, 3 and 4). Those at sea are left out, they have the tag `maritime=yes` or are the coastline.

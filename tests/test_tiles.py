@@ -262,6 +262,25 @@ class Buildings(unittest.TestCase):
         different = [tags for i, tags in enumerate(expected) if tags not in expected[:i]]
         self.assertEqual(sorted(different, key=order), sorted(found, key=order))
 
+    def test_other_things_that_are_buildings(self):
+        """They are there as both, because the rules only find what fits best"""
+        def found(**tags):
+            extract = Extract(54.10, -4.60)
+            extract.area(**tags)
+            return [tags for tags in Tiles("im", extract).tags("") if not tags["type"].startswith("poi_")]
+
+        building = {"type": "poly_building", "levels": 4}
+        self.assertEqual([{"type": "poly_building", "building": "garage"}, {"type": "poly_car_parking"}],
+                         found(amenity="parking", building="garage"))  # fmt: skip
+        self.assertEqual([building, {"type": "poly_attraction"}],
+                         found(tourism="attraction", building="yes", building__levels="4"))  # fmt: skip
+        self.assertEqual([building, {"type": "house_number_interpolation_even"}],
+                         found(addr__interpolation="even", building="yes", building__levels="4"))  # fmt: skip
+        self.assertEqual([{"type": "poly_car_parking"}], found(amenity="parking", building="no"))
+        self.assertEqual([{"type": "poly_car_parking"}], found(amenity="parking"))
+        # it is a building by both of its tags, but only one
+        self.assertEqual([{"type": "poly_building"}], found(amenity="place_of_worship", building="yes"))
+
 
 if __name__ == "__main__":
     unittest.main()
