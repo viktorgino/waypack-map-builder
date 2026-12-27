@@ -63,7 +63,12 @@ done
 gh release create catalog --repo example/maps --title "List of all maps" --notes-file catalog/README.md catalog/*
 ```
 
-The next time the last command is `gh release upload catalog --repo example/maps --clobber catalog/*`.
+The next time there are two commands for the list, the second one is for the text of the page:
+
+```sh
+gh release upload catalog --repo example/maps --clobber catalog/*
+gh release edit catalog --repo example/maps --notes-file catalog/README.md
+```
 
 **In Navit** the address of the list is `catalog` of `map_manager` in `navit.json`. Navit asks once whether the user trusts the key.
 
