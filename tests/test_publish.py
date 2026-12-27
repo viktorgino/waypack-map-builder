@@ -84,7 +84,7 @@ class Folder(unittest.TestCase):
         folder.mkdir()
         return make_build(folder, region, build, **more)
 
-    def folder(self, name, builds, last=None, removed=(), maker=None, address=""):
+    def folder(self, name, builds, last=None, removed=(), maker=None, address=None):
         folder = self.root / name
         folder.mkdir()
         last = last and last / "server" / "catalog" / "catalog.json"
@@ -95,6 +95,12 @@ class Folder(unittest.TestCase):
         with mock.patch.object(publish, "ask_password", lambda: password):
             self.text = quiet(publish.sign, folder, self.keys / key, last_key, is_not_uploaded)
         return folder
+
+    def change(self, folder, make):
+        """What somebody on the computer that builds could do before the list is signed"""
+        now = self.read(folder)
+        make(now)
+        catalog.write(folder / "server" / "catalog" / "catalog.json", now)
 
     def signed(self, name, builds, last=None, **more):
         return self.sign(self.folder(name, builds, last, **more))
@@ -171,6 +177,65 @@ class Publishing(Folder):
         url = self.read(folder)["regions"][1]["manifest"]["url"]
         self.assertEqual("https://example.org/maps/im-2026010101/manifest.json", url)
         self.refused("wrong address", self.folder, "b", [self.build()], address="http://example.org")
+
+    def test_address_stays(self):
+        """Otherwise all maps of a list on another server would be gone with its first update"""
+        urls = lambda folder: [e["manifest"]["url"] for e in self.read(folder)["regions"] if "build" in e]  # noqa: E731
+        builds = [self.build(), self.build("gb-wls", 2026110101)]
+        first = self.signed("a", builds, address="https://example.org/maps")
+        self.assertIn("The folders of all maps are: https://example.org/maps\n", self.text)
+        second = self.signed("b", [self.build(build=2026010102)], first)
+        self.assertEqual(["https://example.org/maps/gb-wls-2026110101/manifest.json",
+                          "https://example.org/maps/im-2026010102/manifest.json"], urls(second))  # fmt: skip
+        # another one is for all of them, and the owner sees it
+        third = self.signed("c", [], second, address="..")
+        self.assertIn("are now: beside the list. Before: https://example.org/maps\n", self.text)
+        self.assertEqual(["../gb-wls-2026110101/manifest.json", "../im-2026010102/manifest.json"], urls(third))
+
+    def test_what_the_owner_reads_before_signing(self):
+        first = self.signed("a", [self.build(), self.build("gb-wls", 2026110101)], maker="Example Maps")
+        self.assertIn("Maker:    Example Maps\n", self.text)
+        self.assertIn("Group:    United Kingdom (gb) is new\n", self.text)
+        self.assertNotIn("Address:", self.text)
+        folder = self.folder("b", [self.build(build=2026010102)], first)
+        for word in ("Maker:", "Group:", "Address:", "Name:"):
+            self.assertNotIn(word, self.text)
+
+        def change(now):
+            now["maker"] = "Other Maps"
+            now["regions"][1]["name"]["en"] = "Britain"
+            now["regions"][2]["name"]["en"] = "Lincoln"
+            now["regions"][2]["parent"] = "europe"
+            for entry in now["regions"][2:]:
+                entry["manifest"]["url"] = entry["manifest"]["url"].replace("..", "https://example.org/x")
+
+        self.change(folder, change)
+        self.sign(folder)
+        for line in ("Maker:    Other Maps instead of Example Maps",
+                     "Name:     gb in the language 'en': Britain instead of",
+                     "Name:     gb-wls in the language 'en': Lincoln instead of Wales",
+                     "Group:    Lincoln (gb-wls) is below europe now, and not below gb",
+                     "are now: https://example.org/x. Before: beside the list"):  # fmt: skip
+            self.assertIn(line, self.text.split("All of this gets your signature")[0])
+
+    def test_changes_that_get_no_signature(self):
+        first = self.signed("a", [self.build(), self.build("gb-wls", 2026110101)])
+        wales = lambda now: now["regions"][2]["manifest"]  # noqa: E731
+        cases = {
+            "number 4503599627370496 and not 2": lambda now: now.update(number=1 << 52),
+            "several addresses": lambda now: wales(now).update(
+                url="https://example.org/gb-wls-2026110101/manifest.json"
+            ),
+            "the time of the list": lambda now: now.update(created="2099-01-01T00:00:00Z"),
+        }
+        for i, (message, make) in enumerate(cases.items()):
+            with self.subTest(message):
+                folder = self.folder(f"b{i}", [self.build(build=2026010102)], first)
+                self.change(folder, make)
+                self.refused(message, self.sign, folder)
+        folder = self.folder("c", [self.build()])
+        self.change(folder, lambda now: now.update(number=2))
+        self.refused("number 2 and not 1", self.sign, folder)
 
     def test_a_region_of_somebody_else(self):
         """It isn't in regions.json"""

@@ -85,7 +85,7 @@ def make_folder(folder, builds, last_path, removed, maker, address):
     :param last_path: the list that is on the server now, with its signature and key beside it, or None
     """
     need(folder.is_dir() and not any(folder.iterdir()), f"{folder} has to be a new or an empty folder")
-    if address:
+    if address and address != "..":
         need(re.fullmatch("https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?", address), "wrong address")
     last = None
     if last_path:
@@ -116,7 +116,7 @@ def make_folder(folder, builds, last_path, removed, maker, address):
         shutil.copytree(build, part / name, symlinks=True, copy_function=shutil.copyfile)
         manifests.append((part / name / MANIFEST).read_bytes())
         (part / name / texts.PAGE).write_text(texts.package_page(manifests[-1]), encoding="utf-8", newline="\n")
-    now = catalog.make(manifests, last, removed, maker, address.rstrip("/"))
+    now = catalog.make(manifests, last, removed, maker, address and address.rstrip("/"))
     same = lambda value: {k: v for k, v in value.items() if k != "number"}  # noqa: E731
     need(manifests or same(now) != same(last), "nothing is different from the last list")
     catalog.write(lists / catalog.NAME, now)
@@ -252,7 +252,8 @@ def parse_arguments():
         "--remove", action="append", default=[], metavar="REGION", help="take a region out of the list"
     )
     command.add_argument("--maker", help="who makes the maps, the app shows it. Otherwise as in the last list.")
-    command.add_argument("--address", default="", help="of the folder with the packages, if the list is somewhere else")
+    command.add_argument("--address", help="of the folder with all packages, if the list is somewhere else. '..' if it "
+                         "is beside them again. Otherwise as in the last list.")  # fmt: skip
     command = commands.add_parser("sign", help="sign a folder and check it")
     command.add_argument("folder", type=Path)
     command.add_argument("key", type=Path, help="file with the secret key")

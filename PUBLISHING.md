@@ -27,7 +27,7 @@ The [README](README.md#making-a-map) says how to make a map. For a try, `./test-
 ./publish sign maps-1 ~/keys/maps.key
 ```
 
-There can be several maps in one command. The second command can run on another computer than the first one, only the folder has to be copied. **So the computer that builds the maps never needs the key.** Before it asks for the password it says what is new. If something is there that you haven't built, stop.
+There can be several maps in one command. The second command can run on another computer than the first one, only the folder has to be copied. **So the computer that builds the maps never needs the key.** Before it asks for the password it says what is new: maps, names, groups, the maker and the address. If something is there that you haven't built or changed, stop.
 
 `sign` notes the number of the list beside the key, in `~/keys/maps.key.last`. With that it notices if a list was made from an old one by mistake. If the note is lost, or you sign on another computer, it says which number to compare yourself.
 
@@ -70,6 +70,8 @@ gh release upload catalog --repo example/maps --clobber catalog/*
 gh release edit catalog --repo example/maps --notes-file catalog/README.md
 ```
 
+**The list on another server than the maps:** name the address of the maps when you make the folder, for example `--address https://files.example.org/maps`. Then the list says that the map is in `https://files.example.org/maps/im-2026010101/`. All maps of a list have the same address. The next lists keep it, until you name another one. `--address ..` means beside the list again.
+
 **In Navit** the address of the list is `catalog` of `map_manager` in `navit.json`. Navit asks once whether the user trusts the key.
 
 ```json
@@ -106,7 +108,8 @@ The same maps and the same last list always give the same files, byte by byte.
 - Other files than the ones of a map, like a key or notes.
 - The credit for OpenStreetMap and the licence, in the manifest, in the tiles and in the texts.
 - Your user name, the name of the computer, folders of it, IP and e-mail addresses in the texts, and your folder and `user@computer` in all data. `WAYPACK_PRIVATE` can have more texts, one per line, that must not be in any file.
-- Regions without a new map are the same as in the last list, and that one was signed with your key. So nobody who has changed your server gets your signature for something else.
+- Regions without a new map have the same content as in the last list, and that one was signed with your key. So nobody who has changed your server gets your signature for something else.
+- The number is the next one.
 
 ## Another key
 

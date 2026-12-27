@@ -7,7 +7,8 @@
 #   ./publish folder <new folder> (--first | --last <catalog.json>) [--maker <name>] [--remove <region id>]
 #                    [--address <https://...>] [<...-download> ...]
 #       makes the folder with new maps and the list of all maps. --last is the list that is on the server now, with its
-#       files .sig and .pub. Regions without a new map stay in the list as they are.
+#       files .sig and .pub. Regions without a new map stay in the list as they are. --address is needed if the maps are
+#       on another server than the list. The next lists keep it, and the name of the maker, if nothing else is said.
 #   ./publish sign <folder> <file> [--last-key <64 digits>] [--not-uploaded]
 #       signs the folder with the secret key and checks everything. --last-key is needed once if you change your key.
 #       The number of the list is noted in <file>.last, so that no other list gets the same one. --not-uploaded is for a

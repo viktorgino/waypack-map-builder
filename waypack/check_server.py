@@ -196,7 +196,10 @@ def check(folder, key=None, is_signed=True, trusted_last_key=None, privacy=None)
     need(set(_check_names(lists)) == {catalog.NAME, PAGE, *signs}, f"{lists.name} has other files than it should")
     _check_signature(path, key, is_signed)
     now, last = catalog.read(path), read_last(folder, trusted_last_key or last_key(folder))
-    need(not last or now["number"] > last["number"], "the number of the list has to be higher than the last one")
+    # Not only a higher one: after the highest possible number there couldn't be another list
+    number = last["number"] + 1 if last else 1
+    need(now["number"] == number, f"the list has the number {now['number']} and not {number}")
+    need(len(catalog.addresses(now)) == 1, f"the maps have several addresses: {', '.join(catalog.addresses(now))}")
     for name in (catalog.NAME, PAGE):
         privacy.check_text(f"{lists.name}/{name}", (lists / name).read_text(encoding="utf-8"))
 
@@ -216,10 +219,14 @@ def check(folder, key=None, is_signed=True, trusted_last_key=None, privacy=None)
             except (check_package.Refused, KeyError, TypeError, ValueError, OSError) as error:
                 raise check_package.Refused(f"{name}: {error}")
             continue
-        # it is on the server since an earlier time. Then it is as it was, only its name and address can be new.
+        # It is on the server since an earlier time. Then it is as it was, only its name, group and address can be new,
+        # and texts.news shows that.
         need(old, f"{name} is in the list, but its files aren't here")
         part = lambda value: {k: v for k, v in value.items() if k not in ("name", "parent", "manifest")}  # noqa: E731
         file = lambda value: {k: v for k, v in value["manifest"].items() if k != "url"}  # noqa: E731
         need((part(old), file(old)) == (part(entry), file(entry)), f"{name} isn't the one of the last list")
         need("signature" in entry["manifest"], f"{name} has no signature in the last list")
+    times = [last["created"]] if last else []
+    times += [json.loads((server / name / MANIFEST).read_bytes())["created"] for name in there]
+    need(now["created"] == max(times), "the time of the list isn't the one of its newest map")
     return last, now

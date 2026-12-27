@@ -110,6 +110,38 @@ def catalog_page(entries, attribution):
     return "\n".join(lines) + "\n"
 
 
+def _place(entries):
+    """Where the maps of a list are loaded from"""
+    return " and ".join("beside the list" if place == ".." else place for place in catalog.addresses(entries))
+
+
+def _other_news(last, now):
+    """What isn't a new or a removed map. The checksums of the maps wouldn't show these changes."""
+    ret = []
+    old, new = (last or {}).get("maker"), now.get("maker")
+    if old != new:
+        ret.append(f"Maker:    {new or 'no name'}" + (f" instead of {old or 'no name'}" if last else ""))
+    if last and _place(last) != _place(now):
+        ret.append(f"Address:  The folders of all maps are now: {_place(now)}. Before: {_place(last)}")
+    elif catalog.addresses(now) != [".."]:
+        ret.append(f"Address:  The folders of all maps are: {_place(now)}")
+    before = {entry["region"]: entry for entry in (last["regions"] if last else ())}
+    for entry in now["regions"]:
+        region, old, above = entry["region"], before.get(entry["region"]), entry.get("parent")
+        if not old:
+            if "build" not in entry:
+                ret.append(f"Group:    {entry['name']['en']} ({region}) is new")
+            continue
+        for language in sorted(old["name"].keys() | entry["name"].keys()):
+            names = [value["name"].get(language, "no name") for value in (entry, old)]
+            if names[0] != names[1]:
+                ret.append(f"Name:     {region} in the language '{language}': {names[0]} instead of {names[1]}")
+        if above != old.get("parent"):
+            ret.append(f"Group:    {entry['name']['en']} ({region}) is below {above or 'nothing'} now, and not below "
+                       f"{old.get('parent') or 'nothing'}")  # fmt: skip
+    return ret
+
+
 def news(last, now):
     """What is different from the last list, in lines for the person who publishes it"""
     before, after = catalog.maps(last), catalog.maps(now)
@@ -132,4 +164,4 @@ def news(last, now):
     gone = [f"Gone:     {before[region]['name']['en']} ({region}). Who has it keeps it, but gets no more updates."
             for region in before if region not in after]  # fmt: skip
     number = f"Number {now['number']}, " + (f"the last one was {last['number']}" if last else "the first list")
-    return [number, *new, *updated, *gone, *same]
+    return [number, *_other_news(last, now), *new, *updated, *gone, *same]

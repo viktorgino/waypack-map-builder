@@ -59,6 +59,16 @@ def maps(catalog):
     return {entry["region"]: entry for entry in catalog["regions"] if "build" in entry} if catalog else {}
 
 
+def addresses(catalog):
+    """Of the folder with all packages, '..' if it is beside the list. All maps should have the same one."""
+    ret = set()
+    for entry in maps(catalog).values():
+        url, end = entry["manifest"]["url"], f"/{folder_name(entry['region'], entry['build'])}/{MANIFEST}"
+        need(url.endswith(end), f"{entry['region']} has the wrong address {url}")
+        ret.add(url.removesuffix(end))
+    return sorted(ret)
+
+
 def describe(data):
     """
     The entry of a package, still without the address, the name of its group and a signature
@@ -95,7 +105,8 @@ def make(manifests, last, removed, maker, address):
     :param last: the list before, or None
     :param removed: ids of regions that shouldn't be in it any more
     :param maker: who makes the maps, None if it is the same as in the last list
-    :param address: of the folder with all packages, an empty one if it is beside the list
+    :param address: of the folder with all packages, '..' if it is beside the list, None if it is the same as in the
+        last list
     """
     entries, times = maps(last), [last["created"]] if last else []
     for region in removed:
@@ -128,6 +139,9 @@ def make(manifests, last, removed, maker, address):
             used.add(region)
             region = known[region].get("parent")
     result = [known[region] for region in sorted(used)]
+    if not address and last:
+        need(len(addresses(last)) == 1, "the last list has several addresses, say with --address which one is right")
+        address = addresses(last)[0]
     for entry in result:
         if "build" in entry:
             url = f"{address or '..'}/{folder_name(entry['region'], entry['build'])}/{MANIFEST}"
