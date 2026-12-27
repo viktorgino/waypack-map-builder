@@ -3,7 +3,7 @@
     python3 -m waypack.lost_areas <extract.osm.pbf> <tiles.pmtiles> [<number of tiles>]
 
 It is part of check_content, which looks at random tiles only. Alone it compares all tiles of the last level, or as many
-as one wants, and lists every difference.
+as one wants, and lists every difference, also areas in tiles that the map doesn't have.
 
 The areas of the extract are put together by osmium and get their types here, so they take another way than the ones in
 the tiles. The sea isn't compared, because it doesn't come from the extract.
@@ -101,6 +101,16 @@ def to_units(points):
     return numpy.column_stack(((lng + 180) / 360, line)) * 2**LEVEL * EXTENT
 
 
+def tiles_touching(area):
+    """The addresses (x, y) of the tiles that have something of a shape in degrees"""
+    shape = shapely.transform(area, to_units)
+    shapely.prepare(shape)
+    west, north, east, south = (int(value // EXTENT) for value in shape.bounds)
+    x, y = (axis.ravel() for axis in numpy.meshgrid(range(west, east + 1), range(north, south + 1)))
+    here = shapely.intersects(shape, shapely.box(x * EXTENT, y * EXTENT, (x + 1) * EXTENT, (y + 1) * EXTENT))
+    return set(zip(x[here].tolist(), y[here].tolist()))
+
+
 def pieces_of(area, chosen):
     """What a shape in units has in each of the chosen tiles, in the units of the tile: {(x, y): shape}"""
     west, north, east, south = (int(value // EXTENT) for value in area.bounds)
@@ -178,21 +188,27 @@ def compare(wanted, found, all_known=True):
     return ret
 
 
-def differences(extract, archive, number=None):
+def differences(extract, archive, number=None, complete=None):
     """
     :param number: how many random tiles, or `None` for all
+    :param complete: a shape in degrees. An area in there may not be missing even if the map doesn't have its tile. If
+                     it is `None`, that are the bounds of the map.
     :return: [(square units, what is wrong, type, position in millionths of a degree)], and how many pieces and tiles
              were compared. With random tiles there is nothing about areas that aren't in the data: osmium doesn't cut
              out an area around a tile if none of its points is in the tile.
     """
-    tiles = {}
+    entries = {}
     for entry in archive.entries:
         for i in range(entry.run):
             level, *tile = pmtiles.tile_zxy(entry.tile + i)
             if level == LEVEL:
-                tiles[tuple(tile)] = entry
+                entries[tuple(tile)] = entry
+    if complete is None:
+        header = archive.header
+        complete = shapely.box(*(value / 1e7 for value in (header.west, header.south, header.east, header.north)))
+    tiles = entries.keys() | tiles_touching(complete)
     if number is not None and number < len(tiles):
-        tiles = {tile: tiles[tile] for tile in random.Random(1).sample(sorted(tiles), number)}
+        tiles = set(random.Random(1).sample(sorted(tiles), number))
     else:
         number = None
     types, wanted = Types(), defaultdict(list)
@@ -206,13 +222,13 @@ def differences(extract, archive, number=None):
                     # as bytes, because the shapes of a whole region need gigabytes
                     wanted[tile] += [(kind, name, shapely.to_wkb(piece)) for kind in kinds]
     ret, total = [], 0
-    for tile, entry in sorted(tiles.items()):
+    for tile in sorted(tiles):
         kinds = defaultdict(lambda: ([], []))
         for kind, name, piece in wanted.pop(tile, ()):
             kinds[kind][0].append((name, shapely.from_wkb(piece)))
             total += 1
         doubled = defaultdict(list)
-        for feature in vector_tile.features(archive.tile(entry)):
+        for feature in vector_tile.features(archive.tile(entries[tile])) if tile in entries else ():
             kind = feature.tags["type"]
             if feature.kind == vector_tile.AREA and kind != "poly_water_tiled":
                 shape, twice = shapes_of(feature)

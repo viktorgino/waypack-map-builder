@@ -87,18 +87,18 @@ class Shapes(unittest.TestCase):
 class LostAreas(unittest.TestCase):
     FIELDS = (square(0, 0), square(0.001, 0.005), square(0.005, 0, 0.03))
 
-    def compare(self, extract, other, number=None):
+    def compare(self, extract, other, number=None, complete=None):
         """The differences between an extract and the tiles of another one"""
         with tempfile.TemporaryDirectory() as folder:
             data, _ = make_tiles("im", extract, Path(folder))
             _, result = make_tiles("im", other, Path(folder), "other")
-            found, pieces, _ = lost_areas.differences(data, pmtiles.Archive(result), number)
+            found, pieces, _ = lost_areas.differences(data, pmtiles.Archive(result), number, complete)
         self.assertGreater(pieces, 0)
         return {(what, kind) for _, what, kind, _ in found}
 
     def test_same(self):
         self.assertEqual(set(), self.compare(region(*self.FIELDS), region(*self.FIELDS)))
-        self.assertEqual(set(), self.compare(region(*self.FIELDS), region(*self.FIELDS), 2))
+        self.assertEqual(set(), self.compare(region(*self.FIELDS), region(*self.FIELDS), 2, shapely.Point(LNG, LAT)))
 
     def test_different(self):
         """A field is missing, there twice, larger or not in the data. Random tiles say nothing about the last one."""
@@ -108,6 +108,16 @@ class LostAreas(unittest.TestCase):
                          self.compare(everything, region(*self.FIELDS, self.FIELDS[0])))  # fmt: skip
         self.assertEqual({missing, ("an area isn't in the data", "poly_farm")},
                          self.compare(everything, region(square(0, 0, 0.0021), *self.FIELDS[1:])))  # fmt: skip
+
+    def test_missing_tile(self):
+        """A field that is alone in its tile is missing, so the map doesn't have the tile at all"""
+        here, alone = square(0, 0), square(0.1, 0.1)
+        missing = {("way 2 is missing or has another shape", "poly_farm")}
+        self.assertEqual(missing, self.compare(region(here, alone), region(here)))
+        # Random tiles also come from where the map has to be complete, and most of these 30 are there
+        around = shapely.Point(alone[0][::-1]).buffer(0.03)
+        self.assertEqual(missing, self.compare(region(here, alone), region(here), 30, around))
+        self.assertEqual(set(), self.compare(region(here, alone), region(here, alone), 30, around))
 
     def test_twice_in_an_area(self):
         """Some parts of an area come twice in the same feature, for example all of them"""

@@ -562,9 +562,9 @@ def check_borders(checks, archive, tiles, borders):
     checks.result("borders of countries and states are on the map", wrong, len(sample))
 
 
-def check_lost_areas(checks, extract, archive):
-    """The areas of random tiles have the shapes that they have in the extract"""
-    found, pieces, tiles = lost_areas.differences(extract, archive, AREA_TILES)
+def check_lost_areas(checks, extract, archive, outline):
+    """The areas of random tiles in the region have the shapes that they have in the extract"""
+    found, pieces, tiles = lost_areas.differences(extract, archive, AREA_TILES, outline)
     wrong = [f"{kind} at {lat / 1e6:.5f}, {lng / 1e6:.5f}: {what}, {size / lost_areas.EXTENT**2:.2%} of a tile"
              for size, what, kind, (lat, lng) in found]  # fmt: skip
     name = f"areas are in {tiles} random tiles as in the extract"
@@ -701,7 +701,7 @@ def main(region_id, extract, package, downloads, result):
     check_roads(checks, archive, tiles, known["roads"])
     check_sea(checks, archive, tiles, known)
     check_borders(checks, archive, tiles, borders)
-    check_lost_areas(checks, extract, archive)
+    check_lost_areas(checks, extract, archive, outline)
     check_routes(checks, package / PARTS["routing"], region, known)
     check_limits(checks, package / PARTS["routing"], known)
     check_sizes(checks, downloads, extract, known)

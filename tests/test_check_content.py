@@ -95,7 +95,7 @@ class Content(unittest.TestCase):
             checks, output = check_content.Checks(), io.StringIO()
             with (self.subTest(count, pieces=pieces), redirect_stdout(output),
                   mock.patch.object(check_content.lost_areas, "differences", return_value=([area] * count, pieces, 5))):  # fmt: skip
-                check_content.check_lost_areas(checks, None, None)
+                check_content.check_lost_areas(checks, None, None, None)
             text = output.getvalue()
             self.assertEqual((word, count), (text.split()[0], text.count("poly_wood at 51.50000, -3.20000: way 1 is missing")))
             self.assertEqual(word == "failed", bool(checks.failed))
