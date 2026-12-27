@@ -88,6 +88,27 @@ class Content(unittest.TestCase):
         self.assertIn("A470, level 12: {'gb:a-road'} instead of gb:primary-route", output.getvalue())
         self.assertIn("Sea, level 14: no road instead of gb:a-road", output.getvalue())
 
+    def test_sizes(self):
+        """Real maps aren't too large, but they are if their routes aren't compressed. Without a .bin map to compare with"""
+        # bytes: the extract, the tiles and the index of the download, the routes with and without compression
+        real = {
+            "Isle of Man": (5_644_409, 5_224_900, 1_238_126, 3_809_280),
+            "Wales": (150_275_882, 124_623_951, 37_451_297, 113_203_200),
+        }
+        for name, (extract, others, compressed, routes) in real.items():
+            for size, expected in ((compressed, []), (routes, ["the download isn't too large"])):
+                with self.subTest(name, size=size), tempfile.TemporaryDirectory() as folder:
+                    folder = Path(folder)
+                    sizes = dict.fromkeys((file for file, _ in check_content.DOWNLOADS.values()), 0)
+                    sizes |= {check_content.DOWNLOADS["tiles"][0]: others, check_content.DOWNLOADS["routing"][0]: size}
+                    for file, length in (sizes | {"extract": extract}).items():
+                        with open(folder / file, "wb") as empty:
+                            empty.truncate(length)
+                    checks = check_content.Checks()
+                    with redirect_stdout(io.StringIO()):
+                        check_content.check_sizes(checks, folder, folder / "extract", {})
+                    self.assertEqual(expected, checks.failed)
+
     def test_nothing_to_check(self):
         """That isn't called ok"""
         checks, output = check_content.Checks(), io.StringIO()

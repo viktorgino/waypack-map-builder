@@ -44,6 +44,11 @@ FIRST_HITS = 10
 RARE = 20  # so few lines of a type can all be too short for the next level
 NUMBERS = 10  # the first level at which roads have their numbers
 SAME_POINT = 1  # metre, between a node and its label
+# The largest download for an extract, if there is no other map of the region to compare with. Wales, Scotland and England
+# need 1.00 to 1.08 times their extracts. In a small region single things count more, and the Isle of Man needs 1.15
+# times. So there is a fixed part, which leaves some room there and doesn't matter for a large region. If somebody forgot
+# to compress the routes, or everything was in the tiles twice, each of these maps would still be too large.
+EXTRACT_FACTOR, FIXED_SIZE = 1.15, 1_000_000
 BORDERS = 500  # so many random parts of borders are looked for
 ON_A_LINE = 8  # units of a tile, from a point of a line to the same line in the tile
 # These are only for the search, and only the languages of the region are on the map as well
@@ -646,7 +651,8 @@ def check_sizes(checks, downloads, extract, known):
     limits = {}
     if "bin_bytes" in known:
         limits["1.5 times the .bin of the same region"] = 1.5 * known["bin_bytes"] / 1e6
-    limits["1.15 times the extract"] = 1.15 * extract.stat().st_size / 1e6
+    name = f"{EXTRACT_FACTOR} times the extract and {FIXED_SIZE / 1e6:g} MB"
+    limits[name] = (EXTRACT_FACTOR * extract.stat().st_size + FIXED_SIZE) / 1e6
     # the first one counts, both are shown
     for name, limit in limits.items():
         print(f"       the download has {load:.1f} MB, {name} are {limit:.1f} MB")

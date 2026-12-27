@@ -83,7 +83,7 @@ The data, the water polygons (0.9 GB) and the image (0.6 GB, more while it is ma
 
 **England** was built with 12 GB of memory, 24 GB of swap space and one processor core. The programs that read the data into the memory of Python need the most: `extract` 11.5 GB and `index` 12.1 GB. Tilemaker took 9.6 GB. So a computer with 16 GB is enough, one with 8 GB isn't.
 
-`check_content` doesn't accept a download of more than 1.5 times the `.bin` map of the same region, or 1.15 times the data if there is no such map. Now it is 1.30 times for Wales, 1.27 times for Scotland and 1.34 times for England.
+`check_content` doesn't accept a download of more than 1.5 times the `.bin` map of the same region, or 1.15 times the data and 1 MB if there is no such map. Now it is 1.30 times for Wales, 1.27 times for Scotland and 1.34 times for England.
 
 **No file may have 2,000,000,000 bytes or more,** neither one of the download nor all of them as one `.waypack` file, because the maps are offered as files of a GitHub release. A build that gets larger stops as early as it knows it, mostly after the tiles. Then the region has to be split into several ones. From 1,900,000,000 on there is a warning.
 
