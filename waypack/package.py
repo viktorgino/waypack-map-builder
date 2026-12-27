@@ -18,6 +18,10 @@ def sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def hash_of(data):
+    return hashlib.sha256(data).hexdigest()
+
+
 # The maps are offered as files of a GitHub release. So each file of the download has to be smaller than this, and also
 # the single file for copying (.waypack) that has all of them.
 TOO_LARGE, NEARLY_TOO_LARGE = 2_000_000_000, 1_900_000_000

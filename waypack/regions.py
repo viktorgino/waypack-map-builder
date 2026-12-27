@@ -52,9 +52,14 @@ class Region:
             return json.load(file)
 
 
-def find(region_id):
+def load():
+    """The whole list as it is in the file"""
     with open(FOLDER / "regions.json", encoding="utf-8") as file:
-        data = json.load(file)
+        return json.load(file)
+
+
+def find(region_id):
+    data = load()
     for entry in data["regions"]:
         if entry["id"] == region_id:
             countries = [data["countries"][code] for code in entry["countries"]]
