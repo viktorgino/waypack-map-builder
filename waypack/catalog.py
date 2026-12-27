@@ -1,9 +1,13 @@
 """The list of all maps that a server offers, with which the app finds them.
 
-    {"format": "waypack-catalog", "version": "1.0", "number": 2, "created": "...", "maker": "...", "regions": [...]}
+    {"format": "waypack-catalog", "version": "1.0", "number": 2, "created": "...", "maker": "...",
+     "removed": {"<region>": {"build": 2026010101, "sha256": "..."}}, "regions": [...]}
 
 A region is either a group with only an id, names and a parent, or a map that can be installed. The numbers always grow,
 because the app refuses a list with a lower number than the last one.
+
+"removed" has the last build of each region that was taken out of the list. The app doesn't read it. It is for the next
+lists: a build that was published never gets another content, also if its region comes back.
 """
 
 import json
@@ -23,6 +27,7 @@ SIGNATURE, PUBLIC = ".sig", ".pub"  # at the end of the names of the list and of
 # What the app accepts, see core/map_catalog.cpp in Navit
 MAX_SIZE, MAX_DEPTH, MAX_REGIONS, MAX_KINDS, MAX_NAMES, MAX_LEVELS = 2_000_000, 8, 5000, 16, 200, 8
 MAX_NUMBER = 1 << 52
+BUILDS = 1_000_000_000, 9_999_999_999
 REGION = "[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?"
 DEVICE = "con|prn|aux|nul|(com|lpt)[0-9]"  # Windows can't have folders with these names
 TIME = "20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-6][0-9]Z"
@@ -59,6 +64,19 @@ def maps(catalog):
     return {entry["region"]: entry for entry in catalog["regions"] if "build" in entry} if catalog else {}
 
 
+def published(catalog):
+    """The last build of each region and the checksum of its manifest, also of the ones that were taken out"""
+    ret = dict(catalog.get("removed", {})) if catalog else {}
+    for region, entry in maps(catalog).items():
+        ret[region] = {"build": entry["build"], "sha256": entry["manifest"]["sha256"]}
+    return ret
+
+
+def removed(last, entries):
+    """What the next list has to say about regions that aren't in it any more"""
+    return {region: build for region, build in sorted(published(last).items()) if region not in entries}
+
+
 def addresses(catalog):
     """Of the folder with all packages, '..' if it is beside the list. All maps should have the same one."""
     ret = set()
@@ -67,6 +85,17 @@ def addresses(catalog):
         need(url.endswith(end), f"{entry['region']} has the wrong address {url}")
         ret.add(url.removesuffix(end))
     return sorted(ret)
+
+
+def check_follows(region, build, sha256, last):
+    """Refuses a build that apps wouldn't load, or that would give a published one another content"""
+    old = published(last).get(region)
+    if not old:
+        return
+    need(build >= old["build"], f"{region}: the newer build {old['build']} was published, apps wouldn't load {build}")
+    need(build > old["build"] or sha256 == old["sha256"],
+         f"{region}: the build {build} was published with another content. A published build never changes, "
+         "'./build-region ... --number 2' makes another one from the same data.")  # fmt: skip
 
 
 def describe(data):
@@ -95,7 +124,7 @@ def describe(data):
     }
 
 
-def make(manifests, last, removed, maker, address):
+def make(manifests, last, without, maker, address):
     """
     The next list. Regions without a new build stay in it as they were.
 
@@ -103,23 +132,18 @@ def make(manifests, last, removed, maker, address):
 
     :param manifests: the bytes of the ones of the new packages
     :param last: the list before, or None
-    :param removed: ids of regions that shouldn't be in it any more
+    :param without: ids of regions that shouldn't be in it any more
     :param maker: who makes the maps, None if it is the same as in the last list
     :param address: of the folder with all packages, '..' if it is beside the list, None if it is the same as in the
         last list
     """
     entries, times = maps(last), [last["created"]] if last else []
-    for region in removed:
+    for region in without:
         need(entries.pop(region, None), f"{region} isn't in the last list, so it can't be removed")
     for data in manifests:
         new = describe(data)
-        region, old = new["region"], entries.get(new["region"])
-        need(not old or new["build"] >= old["build"],
-             f"{region}: the last list has the newer build {old and old['build']}, apps wouldn't load this one")  # fmt: skip
-        need(not old or new["build"] != old["build"] or new["manifest"]["sha256"] == old["manifest"]["sha256"],
-             f"{region}: the build {new['build']} was published with another content. A published build never changes, "
-             "'./build-region ... --number 2' makes another one from the same data.")  # fmt: skip
-        entries[region] = new
+        check_follows(new["region"], new["build"], new["manifest"]["sha256"], last)
+        entries[new["region"]] = new
         times.append(json.loads(data)["created"])
     need(entries, "there would be no map in the list")
 
@@ -147,12 +171,14 @@ def make(manifests, last, removed, maker, address):
             url = f"{address or '..'}/{folder_name(entry['region'], entry['build'])}/{MANIFEST}"
             entry["manifest"] = {"url": url, **{k: v for k, v in entry["manifest"].items() if k != "url"}}
     maker = maker or (last or {}).get("maker")
+    gone = removed(last, entries)
     ret = {
         "format": "waypack-catalog",
         "version": "1.0",
         "number": last["number"] + 1 if last else 1,
         "created": max(times),
         **({"maker": maker} if maker else {}),
+        **({"removed": gone} if gone else {}),
         "regions": sorted(result, key=lambda entry: "build" in entry),
     }
     check(ret)
@@ -173,7 +199,7 @@ def _is_hex(value, size):
 
 
 def _check_map(entry):
-    need(_is_number(entry["build"], 1_000_000_000, 9_999_999_999), "wrong number of the build")
+    need(_is_number(entry["build"], *BUILDS), "wrong number of the build")
     bounds = entry["bounds"]
     need(len(bounds) == 4 and all(type(v) in (int, float) and abs(v) <= m for v, m in zip(bounds, (180, 90) * 2)),
          "wrong bounds")  # fmt: skip
@@ -205,7 +231,10 @@ def check(catalog):
         need(re.fullmatch(TIME, catalog["created"]), "the list has a wrong time")
         need("maker" not in catalog or _is_text(catalog["maker"], 100), "the name of the maker is too long")
         need(len(catalog["regions"]) <= MAX_REGIONS, "the list has too many regions")
-    except (KeyError, TypeError) as error:
+        for region, build in catalog.get("removed", {}).items():
+            need(re.fullmatch(REGION, region) and set(build) == {"build", "sha256"} and _is_hex(build["sha256"], 32)
+                 and _is_number(build["build"], *BUILDS), "the list has a wrong region in 'removed'")  # fmt: skip
+    except (AttributeError, KeyError, TypeError) as error:
         raise Refused(f"the list is damaged: {error}")
     known = {}
     for entry in catalog["regions"]:

@@ -192,6 +192,22 @@ class Publishing(Folder):
         self.assertIn("are now: beside the list. Before: https://example.org/maps\n", self.text)
         self.assertEqual(["../gb-wls-2026110101/manifest.json", "../im-2026010102/manifest.json"], urls(third))
 
+    def test_a_removed_region_comes_back(self):
+        first = self.signed("a", [self.build(), self.build("gb-wls", 2026110101)])
+        second = self.signed("b", [], first, removed=["im"])
+        self.assertIn("If it comes back, it needs a higher number than 2026010101.", self.text)
+        self.assertEqual({"im"}, set(self.read(second)["removed"]))
+        third = self.signed("c", [self.build("gb-wls", 2026120101)], second)
+        self.assertEqual(2026010101, self.read(third)["removed"]["im"]["build"])
+        self.refused("another content", self.folder, "d", [self.build(search=b"other ")], third)
+        self.refused("newer build 2026010101", self.folder, "e", [self.build(build=2025120101)], third)
+        self.assertNotIn("removed", self.read(self.folder("f", [self.build(build=2026010102)], third)))
+        self.folder("g", [self.build()], third)  # the same one
+        # the computer that builds can't make the list forget it
+        folder = self.folder("h", [self.build("gb-wls", 2026120102)], third)
+        self.change(folder, lambda now: now.pop("removed"))
+        self.refused("in 'removed'", self.sign, folder)
+
     def test_what_the_owner_reads_before_signing(self):
         first = self.signed("a", [self.build(), self.build("gb-wls", 2026110101)], maker="Example Maps")
         self.assertIn("Maker:    Example Maps\n", self.text)

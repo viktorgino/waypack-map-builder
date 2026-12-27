@@ -92,7 +92,7 @@ Load the three files `catalog.json`, `catalog.json.sig` and `catalog.json.pub` f
 
 - All other maps stay in the list as they are. Their files stay on the server and aren't in the new folder.
 - The number of the list grows by one. Navit refuses a list with a lower number than the last one. So always use the newest list, never an old one or `--first` again. `sign` stops if your key has signed another list with that number already. If you want to make a list again that you have signed but **never uploaded**, use `--not-uploaded`.
-- `--remove im` takes a region out of the list. Whoever has the map keeps it.
+- `--remove im` takes a region out of the list. Whoever has the map keeps it. If the region comes back later, for example because the map had a fault, it needs a higher number, also if it is made from the same data: `./build-region ... --number 2`. The list remembers the last one.
 - Names and groups come from `regions/regions.json`. They can be corrected without a new map.
 - **Delete an old map from the server** some weeks after it was replaced. Somebody could be loading it, or have an older list.
 
@@ -109,7 +109,7 @@ The same maps and the same last list always give the same files, byte by byte.
 - The credit for OpenStreetMap and the licence, in the manifest, in the tiles and in the texts.
 - Your user name, the name of the computer, folders of it, IP and e-mail addresses in the texts, and your folder and `user@computer` in all data. `WAYPACK_PRIVATE` can have more texts, one per line, that must not be in any file.
 - Regions without a new map have the same content as in the last list, and that one was signed with your key. So nobody who has changed your server gets your signature for something else.
-- The number is the next one.
+- The number is the next one, and a build that was published before still has the same content.
 
 ## Another key
 

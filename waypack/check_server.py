@@ -199,6 +199,8 @@ def check(folder, key=None, is_signed=True, trusted_last_key=None, privacy=None)
     # Not only a higher one: after the highest possible number there couldn't be another list
     number = last["number"] + 1 if last else 1
     need(now["number"] == number, f"the list has the number {now['number']} and not {number}")
+    need(now.get("removed", {}) == catalog.removed(last, catalog.maps(now)),
+         "the list doesn't have the right regions in 'removed'")  # fmt: skip
     need(len(catalog.addresses(now)) == 1, f"the maps have several addresses: {', '.join(catalog.addresses(now))}")
     for name in (catalog.NAME, PAGE):
         privacy.check_text(f"{lists.name}/{name}", (lists / name).read_text(encoding="utf-8"))
@@ -209,9 +211,7 @@ def check(folder, key=None, is_signed=True, trusted_last_key=None, privacy=None)
     need(there <= set(folders), f"not in the list: {', '.join(sorted(there - set(folders)))}")
     for name, entry in folders.items():
         old = before.get(entry["region"])
-        need(not old or entry["build"] >= old["build"], f"{name} is older than the one in the last list")
-        need(not old or entry["build"] > old["build"] or entry["manifest"]["sha256"] == old["manifest"]["sha256"],
-             f"{name} was published with another content")  # fmt: skip
+        catalog.check_follows(entry["region"], entry["build"], entry["manifest"]["sha256"], last)
         if name in there:
             print(f"Checking {name}", flush=True)
             try:

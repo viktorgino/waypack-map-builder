@@ -30,7 +30,8 @@ class List(unittest.TestCase):
             self.list(self.entry(name={"en": "a\nb"})), self.list(self.entry(build=20260101)),
             self.list(self.entry(bounds=[-4.9, 55, -4.3, 54.5])), self.list(self.entry(bounds=[0, 0, 0, 91])),
             self.list(self.entry(kinds=[])), self.list(self.entry(kinds=[{"kind": "none", "download": 1, "installed": 1}])),
-            self.list(self.entry(min_navit="new")),
+            self.list(self.entry(min_navit="new")), self.list(self.entry(), removed=["im"]),
+            self.list(self.entry(), removed={"im": {"build": 1, "sha256": "0" * 64}}),
             *(self.list(self.entry(manifest=change)) for change in (
                 {"url": "http://example.org/im-2026010101/manifest.json"}, {"url": "../other/manifest.json"},
                 {"url": "https://a:b@example.org/im-2026010101/manifest.json"}, {"size": 1_000_001}, {"sha256": "0"},

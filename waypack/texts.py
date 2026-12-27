@@ -161,7 +161,8 @@ def news(last, now):
             updated.append(f"Update:   {name}, {dates}, {sizes} ({more})")
         else:
             same.append(f"As before: {name}, data of {day(entry['build'])}")
-    gone = [f"Gone:     {before[region]['name']['en']} ({region}). Who has it keeps it, but gets no more updates."
+    gone = [f"Gone:     {before[region]['name']['en']} ({region}). Who has it keeps it, but gets no more updates. "
+            f"If it comes back, it needs a higher number than {before[region]['build']}."
             for region in before if region not in after]  # fmt: skip
     number = f"Number {now['number']}, " + (f"the last one was {last['number']}" if last else "the first list")
     return [number, *_other_news(last, now), *new, *updated, *gone, *same]
