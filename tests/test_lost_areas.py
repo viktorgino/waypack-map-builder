@@ -1,13 +1,14 @@
-"""The comparison of an extract with its tiles notices areas that are lost, cut wrong or there twice"""
+"""Tilemaker loses no areas and no parts of lines, and the comparison of an extract with its tiles would notice it"""
 
 import tempfile
 import unittest
 from pathlib import Path
 
+import numpy
 import shapely
 from test_tiles import Extract, make_tiles
 
-from waypack import lost_areas, pmtiles
+from waypack import lost_areas, pmtiles, vector_tile
 
 LAT, LNG = 54.10, -4.60
 
@@ -27,6 +28,59 @@ def region(*fields):
     extract.field(square(0.03, 0.03), building="no", highway="primary")
     extract.field(square(0.04, 0.03), unknown="yes")
     return extract
+
+
+class Shapes(unittest.TestCase):
+    """The small examples of the faults that tilemaker.patch corrects. Tilemaker 3.2.0 fails in each of these tests."""
+
+    def assert_same(self, extract):
+        with tempfile.TemporaryDirectory() as folder:
+            data, result = make_tiles("im", extract, Path(folder))
+            found, pieces, _ = lost_areas.differences(data, pmtiles.Archive(result))
+        self.assertGreater(pieces, 0)
+        self.assertEqual([], found)
+
+    def test_double_corners(self):
+        """
+        Two corners that are the same point in the tile, because they are close together or the edge of the tile cuts
+        the area there. Then most of the area was taken for a loop. The first one was missing in 82 % of a tile.
+        """
+        extract = Extract(LAT, LNG)
+        extract.field([(54.080301, -4.478512), (54.08243, -4.481897), (54.085063, -4.482422), (54.095337, -4.482373),
+                       (54.102, -4.461422), (54.078, -4.466)], landuse="farmland")  # fmt: skip
+        self.assert_same(extract)
+        extract = Extract(LAT, LNG)
+        clearing = square(0.022, 0.022)
+        clearing.insert(1, (LAT + 0.022, LNG + 0.022001))
+        extract.relation([extract.field(square(0.02, 0.02, 0.01))], inner=[extract.field(clearing)],
+                         type="multipolygon", natural="wood")  # fmt: skip
+        self.assert_same(extract)
+
+    def test_common_border(self):
+        """Two parts of an area with a common border, which goes from one tile to others and back"""
+        extract = Extract(LAT, LNG)
+        border = [(54.101755, -4.656046), (54.104244, -4.665932), (54.112558, -4.654653)]
+        parts = [*border, (54.114472, -4.674478), (54.090405, -4.679118)], [*border, (54.114164, -4.647335), (54.090293, -4.635982)]
+        extract.relation([extract.field(part) for part in parts], type="multipolygon", natural="mud")
+        self.assert_same(extract)
+
+    def test_long_line(self):
+        """A ferry is in all tiles that it goes through"""
+        extract, line = Extract(LAT, LNG), shapely.LineString([(-4.7, 54.05), (-4.4, 54.35)])
+        extract.way([extract.node(up=lat - LAT - (i + 1) / 1e5, right=lng - LNG) for i, (lng, lat) in enumerate(line.coords)],
+                    {"route": "ferry"})  # fmt: skip
+        with tempfile.TemporaryDirectory() as folder:
+            archive = pmtiles.Archive(make_tiles("im", extract, Path(folder))[1])
+        here = {pmtiles.tile_zxy(entry.tile) for entry in archive.entries
+                if any(feature.kind == vector_tile.LINE for feature in vector_tile.features(archive.tile(entry)))}  # fmt: skip
+        # it is straight on the map, not in degrees
+        line = shapely.transform(line, lost_areas.to_units)
+        west, north, east, south = (int(value // lost_areas.EXTENT) for value in line.bounds)
+        tiles = {(x, y): shapely.transform(lost_areas.TILE, lambda points, tile=(x, y): points + numpy.array(tile) * lost_areas.EXTENT)
+                 for x in range(west, east + 1) for y in range(north, south + 1)}  # fmt: skip
+        wanted = {(14, *tile) for tile, box in tiles.items() if line.intersection(box).length > 1}
+        self.assertGreater(len(wanted), 30)
+        self.assertEqual(set(), wanted - here)
 
 
 class LostAreas(unittest.TestCase):

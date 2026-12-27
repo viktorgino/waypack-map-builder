@@ -141,6 +141,25 @@ The result is the same as from a single computer. All of them need the same vers
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different. Towns and cities also have the names in the other languages of Navit, `languages.txt`.
 
+### What is changed in Tilemaker
+
+Tilemaker 3.2.0 loses areas and parts of lines without a word. The `Dockerfile` corrects that with `tilemaker.patch`, in three places:
+
+| What was wrong | In the maps | What is different now |
+| --- | --- | --- |
+| When an area is rounded to the units of a tile, two of its corners can become the same point. If they were the first two, Tilemaker took the area for a tiny loop when its line came back to them, and dropped it. | Fields, holes in woods, and the sea where the edge of a tile cuts it, up to 80 % of a tile | A loop is only dropped if it is smaller than 16 square units, that is 2 square metres in Wales |
+| If an area goes out of a tile and comes back, Tilemaker may let the Boost library cut it again. That can lose parts or return them twice. | Areas whose parts have a common border, like large mud flats | If the result has another size than the first cut, the first one stays. It is only untidy outside of the tile |
+| To find the tiles of a line, it went from the middle of the first tile to the middle of the last one. The line itself can go through others. | Gaps of a whole tile in long straight lines, like ferries | It follows the line |
+
+A part of the first correction is in Tilemaker already ([#933](https://github.com/systemed/tilemaker/pull/933)), but there is no version after 3.2.0 yet (December 2026). **When there is one,** take the patch out of the `Dockerfile` and run the tests: the class `Shapes` in `tests/test_lost_areas.py` has a small example of each fault, and fails as long as one of them is there. **If you change the patch,** its checksum in the `Dockerfile` has to be changed as well.
+
+This compares all areas of a map with the data and lists the differences. The Isle of Man takes two minutes, Wales more than half an hour:
+
+```sh
+podman run --rm --security-opt label=disable --volume "$PWD:/data:ro" --entrypoint python3 waypack-map-builder \
+    -m waypack.lost_areas /data/<extract.osm.pbf> /data/<tiles.pmtiles>
+```
+
 ### Road numbers
 
 For a shield, a map has to know more than the number: the A470 in Wales has a green one, the A4061 a white one. So each street with a `ref` also has a `network`, like `gb:primary-route` or `gb:a-road`. With several numbers it has several networks in the same order, `A483;A5` and `gb:primary-route;gb:primary-route`. **It says what the road is, not which colours its shield has,** the app decides that.
@@ -200,4 +219,4 @@ The programs are under the GNU General Public License, version 2 only, see `LICE
 
 The maps are made from data of [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, which is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL) 1.0. **Whoever shares a map has to keep this notice and offer the map under the same licence.** The outlines in `regions/` and the sea in `tests/isle-of-man/` are such data as well.
 
-The image has these programs, each under its own licence: [Tilemaker](https://github.com/systemed/tilemaker) (FTWPL), [Valhalla](https://github.com/valhalla/valhalla) (MIT), [Osmium](https://osmcode.org/) (GPL 3 and Boost), [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) (LGPL 2 or later), Qt (LGPL 3 or GPL 2, used here under GPL 2), and packages of [Debian](https://www.debian.org/).
+The image has these programs, each under its own licence: [Tilemaker](https://github.com/systemed/tilemaker) (FTWPL, [with changes](#what-is-changed-in-tilemaker) under the same licence), [Valhalla](https://github.com/valhalla/valhalla) (MIT), [Osmium](https://osmcode.org/) (GPL 3 and Boost), [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) (LGPL 2 or later), Qt (LGPL 3 or GPL 2, used here under GPL 2), and packages of [Debian](https://www.debian.org/).
