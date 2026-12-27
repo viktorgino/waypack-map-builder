@@ -15,6 +15,9 @@ checksum=be51895f2fc20bae126140a366106ced595ddd052d8f063bf04de2be0a20a323
 # the date of the data, so that the manifest is always the same, too
 export SOURCE_DATE_EPOCH=1767302490
 
+# only in a repository, there is nothing to find in a downloaded copy
+[ ! -e "$here/.git" ] || (cd "$here" && ./check-no-keys)
+
 mkdir -p "$here/cache"
 if [ ! -f "$here/cache/$extract" ]; then
     echo "Loading $extract"

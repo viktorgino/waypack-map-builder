@@ -1,8 +1,15 @@
 __pycache__/
 /out/
 /cache/
+/maps-*/
 *.osm.pbf
 *.pmtiles
 *.sqlite
 *.zip
 !/tests/isle-of-man/water-polygons.zip
+# Keys are kept outside of the repository, and check-no-keys looks for them. This is for mistakes.
+*.key
+*.key.pub
+*.pem
+*.p8
+*.der

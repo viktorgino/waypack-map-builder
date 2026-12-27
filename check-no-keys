@@ -1,0 +1,17 @@
+#!/bin/sh
+# Refuses files of the repository that look like a secret key. test-region runs it, so GitHub does it for each push. That
+# is too late, the key is public then. So let git run it before each commit:
+#
+#   ln -s ../../check-no-keys .git/hooks/pre-commit
+#
+# It looks at what would be in the next commit. A key as a plain number can't be noticed.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+found=$(
+    git ls-files | grep -iE '\.(key|pem|p8|pk8|der|p12|pfx|jks|kdbx|gpg|minisign)$|(^|/)id_[a-z0-9]+$' || true
+    git grep --cached --files-with-matches --text --extended-regexp \
+        -e '-----BEGIN [A-Z ]*PRIVATE KEY' -e 'AGE-SECRET-KEY-1[0-9A-Z]' -e '^untrusted comment: .*secret key' || true
+)
+found=$(echo "$found" | sort -u)
+[ -z "$found" ] || { printf 'These files look like a secret key:\n%s\n' "$found" >&2; exit 1; }
