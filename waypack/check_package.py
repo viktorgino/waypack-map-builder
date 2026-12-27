@@ -72,6 +72,47 @@ def check_manifest(folder):
     return manifest
 
 
+def unpacked(path):
+    """
+    The content of a file that is packed with zstd, in blocks. The device only takes a window of 128 MB, and a single
+    frame with nothing behind it.
+    """
+    listed = subprocess.run(["zstd", "--list", path], stdout=subprocess.PIPE, text=True).stdout.splitlines()
+    need(len(listed) == 2 and listed[1].split()[:2] == ["1", "0"], f"{path.name} isn't a single frame of zstd")
+    with subprocess.Popen(["zstd", "-dc", "--memory=128MB", "-q", path], stdout=subprocess.PIPE) as process:
+        while block := process.stdout.read(1 << 20):
+            yield block
+    need(process.returncode == 0, f"{path.name} can't be unpacked")
+
+
+def check_download_file(part, downloads, look=lambda block: None):
+    """
+    Compares a file for the download with the manifest, and what is in it with the file on the device
+
+    :param look: gets all of its content, unpacked and in blocks
+    """
+    name = PARTS[part["part"]]
+    need(part["installed"]["name"] == name, f"wrong name of {name}")
+    load, path = part["download"], downloads / DOWNLOADS[part["part"]][0]
+    need((load["name"], load["compression"]) == DOWNLOADS[part["part"]], f"wrong download of {name}")
+    need(path.is_file() and not path.is_symlink(), f"{path.name} is missing")
+    need(load["size"] == path.stat().st_size, f"{path.name} has another size")
+    need(load["sha256"] == sha256(path), f"{path.name} has another checksum")
+    if load["compression"] == "none":
+        need((load["size"], load["sha256"]) == (part["installed"]["size"], part["installed"]["sha256"]),
+             f"{name} has two different sizes or checksums")  # fmt: skip
+        return
+    digest, size = hashlib.sha256(), 0
+    for block in unpacked(path):
+        digest.update(block)
+        size += len(block)
+        # like the device, so that a small file can't fill the disk
+        need(size <= part["installed"]["size"], f"{path.name} unpacks to more than {name}")
+        look(block)
+    need(size == part["installed"]["size"], f"{path.name} doesn't unpack to {name}, it has another size")
+    need(digest.hexdigest() == part["installed"]["sha256"], f"{path.name} doesn't unpack to {name}")
+
+
 def check_files(manifest, folder, downloads):
     need({path.name for path in folder.iterdir()} == {MANIFEST, *PARTS.values()}, "there are other files")
     for part in manifest["parts"]:
@@ -82,16 +123,7 @@ def check_files(manifest, folder, downloads):
         need(entry["sha256"] == sha256(path), f"{name} has another checksum")
         if downloads is None:
             continue
-        load, path = part["download"], downloads / DOWNLOADS[part["part"]][0]
-        need((load["name"], load["compression"]) == DOWNLOADS[part["part"]], f"wrong download of {name}")
-        need(load["size"] == path.stat().st_size, f"{path.name} has another size")
-        need(load["sha256"] == sha256(path), f"{path.name} has another checksum")
-        if load["compression"] == "zstd":
-            # the window is what the device allows, and the result has to be the file that was checked
-            command = ["zstd", "-dc", "--memory=128MB", "-q", path]
-            with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
-                digest = hashlib.file_digest(process.stdout, "sha256").hexdigest()
-            need(process.returncode == 0 and digest == entry["sha256"], f"{path.name} doesn't unpack to {name}")
+        check_download_file(part, downloads)
     if downloads is not None:
         need((downloads / MANIFEST).read_bytes() == (folder / MANIFEST).read_bytes(), "other manifest")
 
