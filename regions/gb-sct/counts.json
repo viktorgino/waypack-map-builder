@@ -1,6 +1,6 @@
 {
  "download_bytes": {"tiles": 270693596, "search": 15388007, "routing": 69412997},
- "index": {"area": 162, "place": 25318, "street": 103701, "street_way": 211810, "house": 27246, "house_cell": 41223, "postcode": 77132, "poi": 154633, "detail": 145276, "name": 23255, "opening_hours": 13528, "hours": 13114, "hours that may differ": 275, "plugs": 265, "plugs with a power": 180},
+ "index": {"area": 162, "place": 25318, "street": 103701, "street_way": 211810, "house": 27246, "house_cell": 41223, "postcode": 77132, "poi": 154633, "detail": 145256, "name": 23255, "opening_hours": 13528, "hours": 13094, "hours that may differ": 281, "plugs": 265, "plugs with a power": 178},
  "tiles": {
   "aeroway_runway": {"2": [1, 0], "4": [2, 0], "6": [5, 0], "8": [28, 0], "10": [89, 0], "12": [140, 0], "14": [332, 0]},
   "aeroway_taxiway": {"10": [52, 0], "12": [71, 0], "14": [792, 0]},
