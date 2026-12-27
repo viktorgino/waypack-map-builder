@@ -54,9 +54,11 @@ ON_A_LINE = 8  # units of a tile, from a point of a line to the same line in the
 # So many random tiles are compared with the extract. When Tilemaker lost areas, 25 were wrong in 500 tiles of Wales. For
 # England this takes nine minutes with one processor core.
 AREA_TILES = 500
-# So many areas may be different there. A few are mapped in a way that Tilemaker and osmium understand differently, like
-# an outer line inside of another one. In all 17,000 tiles of Wales there are fewer than ten.
-STRANGE_AREAS = 3
+# Some areas may be different there: three, and one more for each 5,000 pieces. They are mapped wrong, and Tilemaker and
+# osmium understand them differently, for example without an outer line, or with two that have a common border. One in
+# 200,000 pieces is like that in Wales, but one in 30,000 in a large English city, so that could be four in the tiles of
+# England. When Tilemaker lost areas it was one in 1,000 in Wales, and one in 400 in England.
+STRANGE_AREAS, PIECES_PER_STRANGE_AREA = 3, 5_000
 # These are only for the search, and only the languages of the region are on the map as well
 SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")
 
@@ -566,7 +568,7 @@ def check_lost_areas(checks, extract, archive):
     wrong = [f"{kind} at {lat / 1e6:.5f}, {lng / 1e6:.5f}: {what}, {size / lost_areas.EXTENT**2:.2%} of a tile"
              for size, what, kind, (lat, lng) in found]  # fmt: skip
     name = f"areas are in {tiles} random tiles as in the extract"
-    if len(wrong) > STRANGE_AREAS:
+    if len(wrong) > STRANGE_AREAS + pieces // PIECES_PER_STRANGE_AREA:
         checks.result(name, wrong, pieces)
         return
     checks.result(name, [], pieces)

@@ -155,7 +155,7 @@ In Wales 820 of 1,303,175 pieces of areas at level 14 were missing, had another 
 
 A part of the first correction is in Tilemaker already ([#933](https://github.com/systemed/tilemaker/pull/933)), but there is no version after 3.2.0 yet (December 2026). **When there is one,** take the patch out of the `Dockerfile` and run the tests: the class `Shapes` in `tests/test_lost_areas.py` has a small example of each fault, and fails as long as one of them is there. **If you change the patch,** its checksum in the `Dockerfile` has to be changed as well.
 
-`check_content` compares the areas in 500 random tiles with the data, and stops if more than three are different. This compares all tiles and lists the differences. The Isle of Man takes two minutes, Wales more than half an hour:
+`check_content` compares the areas in 500 random tiles with the data, and stops if more are different than the few that are mapped wrong. This compares all tiles and lists the differences. The Isle of Man takes two minutes, Wales more than half an hour:
 
 ```sh
 podman run --rm --security-opt label=disable --volume "$PWD:/data:ro" --entrypoint python3 waypack-map-builder \

@@ -91,10 +91,10 @@ class Content(unittest.TestCase):
     def test_lost_areas(self):
         """A few areas can be mapped in a strange way, more than that are a fault of the map"""
         area = (3000, "way 1 is missing or has another shape", "poly_wood", (51_500_000, -3_200_000))
-        for count, word in ((0, "ok"), (check_content.STRANGE_AREAS, "ok"), (check_content.STRANGE_AREAS + 1, "failed")):
+        for count, pieces, word in ((0, 9, "ok"), (3, 9, "ok"), (4, 9, "failed"), (8, 27_000, "ok"), (9, 27_000, "failed")):
             checks, output = check_content.Checks(), io.StringIO()
-            with (self.subTest(count), redirect_stdout(output),
-                  mock.patch.object(check_content.lost_areas, "differences", return_value=([area] * count, 9, 5))):  # fmt: skip
+            with (self.subTest(count, pieces=pieces), redirect_stdout(output),
+                  mock.patch.object(check_content.lost_areas, "differences", return_value=([area] * count, pieces, 5))):  # fmt: skip
                 check_content.check_lost_areas(checks, None, None)
             text = output.getvalue()
             self.assertEqual((word, count), (text.split()[0], text.count("poly_wood at 51.50000, -3.20000: way 1 is missing")))
