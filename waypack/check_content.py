@@ -55,7 +55,7 @@ ON_A_LINE = 8  # units of a tile, from a point of a line to the same line in the
 # England this takes nine minutes with one processor core.
 AREA_TILES = 500
 # So many areas may be different there. A few are mapped in a way that Tilemaker and osmium understand differently, like
-# an outer line inside of another one. In all 17,000 tiles of Wales there are about ten.
+# an outer line inside of another one. In all 17,000 tiles of Wales there are fewer than ten.
 STRANGE_AREAS = 3
 # These are only for the search, and only the languages of the region are on the map as well
 SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")
