@@ -137,7 +137,7 @@ The result is the same as from a single computer. All of them need the same vers
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
 | `check_package` | Checks the files like an app has to do before it opens them |
-| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, borders, opening hours, how much there is of everything, the size |
+| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, borders, the areas in 500 random tiles, opening hours, how much there is of everything, the size |
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different. Towns and cities also have the names in the other languages of Navit, `languages.txt`.
 
@@ -153,7 +153,7 @@ Tilemaker 3.2.0 loses areas and parts of lines without a word. The `Dockerfile` 
 
 A part of the first correction is in Tilemaker already ([#933](https://github.com/systemed/tilemaker/pull/933)), but there is no version after 3.2.0 yet (December 2026). **When there is one,** take the patch out of the `Dockerfile` and run the tests: the class `Shapes` in `tests/test_lost_areas.py` has a small example of each fault, and fails as long as one of them is there. **If you change the patch,** its checksum in the `Dockerfile` has to be changed as well.
 
-This compares all areas of a map with the data and lists the differences. The Isle of Man takes two minutes, Wales more than half an hour:
+`check_content` compares the areas in 500 random tiles with the data, and stops if more than three are different. This compares all tiles and lists the differences. The Isle of Man takes two minutes, Wales more than half an hour:
 
 ```sh
 podman run --rm --security-opt label=disable --volume "$PWD:/data:ro" --entrypoint python3 waypack-map-builder \

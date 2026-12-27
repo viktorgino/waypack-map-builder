@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy
 import shapely
 
-from waypack import counts, house_list, normaliser, pmtiles, regions, vector_tile, week
+from waypack import counts, house_list, lost_areas, normaliser, pmtiles, regions, vector_tile, week
 from waypack.check_package import open_search
 from waypack.normaliser import normalised
 from waypack.package import DOWNLOADS, PARTS
@@ -51,6 +51,12 @@ SAME_POINT = 1  # metre, between a node and its label
 EXTRACT_FACTOR, FIXED_SIZE = 1.15, 1_000_000
 BORDERS = 500  # so many random parts of borders are looked for
 ON_A_LINE = 8  # units of a tile, from a point of a line to the same line in the tile
+# So many random tiles are compared with the extract. When Tilemaker lost areas, 25 were wrong in 500 tiles of Wales. For
+# England this takes nine minutes with one processor core.
+AREA_TILES = 500
+# So many areas may be different there. A few are mapped in a way that Tilemaker and osmium understand differently, like
+# an outer line inside of another one. In all 17,000 tiles of Wales there are about ten.
+STRANGE_AREAS = 3
 # These are only for the search, and only the languages of the region are on the map as well
 SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")
 
@@ -554,6 +560,20 @@ def check_borders(checks, archive, tiles, borders):
     checks.result("borders of countries and states are on the map", wrong, len(sample))
 
 
+def check_lost_areas(checks, extract, archive):
+    """The areas of random tiles have the shapes that they have in the extract"""
+    found, pieces, tiles = lost_areas.differences(extract, archive, AREA_TILES)
+    wrong = [f"{kind} at {lat / 1e6:.5f}, {lng / 1e6:.5f}: {what}, {size / lost_areas.EXTENT**2:.2%} of a tile"
+             for size, what, kind, (lat, lng) in found]  # fmt: skip
+    name = f"areas are in {tiles} random tiles as in the extract"
+    if len(wrong) > STRANGE_AREAS:
+        checks.result(name, wrong, pieces)
+        return
+    checks.result(name, [], pieces)
+    for text in wrong:
+        print(f"       different, but so few are allowed: {text}")
+
+
 def ask_valhalla(path, requests):
     """Valhalla opens the file like Navit does"""
     settings = json.loads(valhalla_program("settings", stdout=subprocess.PIPE).stdout)
@@ -679,6 +699,7 @@ def main(region_id, extract, package, downloads, result):
     check_roads(checks, archive, tiles, known["roads"])
     check_sea(checks, archive, tiles, known)
     check_borders(checks, archive, tiles, borders)
+    check_lost_areas(checks, extract, archive)
     check_routes(checks, package / PARTS["routing"], region, known)
     check_limits(checks, package / PARTS["routing"], known)
     check_sizes(checks, downloads, extract, known)

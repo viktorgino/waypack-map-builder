@@ -2,7 +2,8 @@
 
     python3 -m waypack.lost_areas <extract.osm.pbf> <tiles.pmtiles> [<number of tiles>]
 
-It compares all tiles of the last level, or as many random ones as one wants, and lists every difference.
+It is part of check_content, which looks at random tiles only. Alone it compares all tiles of the last level, or as many
+as one wants, and lists every difference.
 
 The areas of the extract are put together by osmium and get their types here, so they take another way than the ones in
 the tiles. The sea isn't compared, because it doesn't come from the extract.

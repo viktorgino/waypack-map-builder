@@ -88,6 +88,18 @@ class Content(unittest.TestCase):
         self.assertIn("A470, level 12: {'gb:a-road'} instead of gb:primary-route", output.getvalue())
         self.assertIn("Sea, level 14: no road instead of gb:a-road", output.getvalue())
 
+    def test_lost_areas(self):
+        """A few areas can be mapped in a strange way, more than that are a fault of the map"""
+        area = (3000, "way 1 is missing or has another shape", "poly_wood", (51_500_000, -3_200_000))
+        for count, word in ((0, "ok"), (check_content.STRANGE_AREAS, "ok"), (check_content.STRANGE_AREAS + 1, "failed")):
+            checks, output = check_content.Checks(), io.StringIO()
+            with (self.subTest(count), redirect_stdout(output),
+                  mock.patch.object(check_content.lost_areas, "differences", return_value=([area] * count, 9, 5))):  # fmt: skip
+                check_content.check_lost_areas(checks, None, None)
+            text = output.getvalue()
+            self.assertEqual((word, count), (text.split()[0], text.count("poly_wood at 51.50000, -3.20000: way 1 is missing")))
+            self.assertEqual(word == "failed", bool(checks.failed))
+
     def test_sizes(self):
         """Real maps aren't too large, but they are if their routes aren't compressed. Without a .bin map to compare with"""
         # bytes: the extract, the tiles and the index of the download, the routes with and without compression
