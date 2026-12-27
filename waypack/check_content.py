@@ -27,7 +27,7 @@ from waypack import counts, house_list, normaliser, pmtiles, regions, vector_til
 from waypack.check_package import open_search
 from waypack.normaliser import normalised
 from waypack.package import DOWNLOADS, PARTS
-from waypack.projection import metres
+from waypack.projection import metres, position_in
 from waypack.routing import valhalla_program
 from waypack.tiles import LEVELS, PROFILE
 
@@ -374,14 +374,6 @@ def check_known(checks, search, known):
              if not search.address(number, street, town, (round(lat * 1e6), round(lng * 1e6)),
                                    KNOWN_ADDRESS)]  # fmt: skip
     checks.result("known addresses are found", wrong, len(known["addresses"]))
-
-
-def position_in(tile, x, y, extent):
-    """A point of a tile in millionths of a degree"""
-    z, column, line = tile
-    lng = (column + x / extent) / 2**z * 360 - 180
-    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (line + y / extent) / 2**z))))
-    return round(lat * 1e6), round(lng * 1e6)
 
 
 def tile_of(level, lat, lng):
