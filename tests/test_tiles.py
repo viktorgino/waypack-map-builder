@@ -195,7 +195,7 @@ class Roads(unittest.TestCase):
         limits = {"30 mph": 48, "20mph": 32, "50": 50, "60 km/h": 60, "none": None, "GB:nsl_single": None, "5 knots": None,
                   "20 mph;30 mph": None, "400": None, "0 mph": None, "walk": None}  # fmt: skip
         lanes = {"2": 2, "19": 19, "0": None, "20": None, "1.5": None, "2;1": None, "0x2": None}
-        layers = {"-1": -1, "+1": 1, "5": 5, "0": None, "-6": None, "0.5": None, "0;1": None}
+        layers = {"-1": -1, "+1": 1, "5": 5, "-7": -5, "0": None, "-20": None, "0.5": None, "0;1": None}
         for key, values in (("maxspeed", limits), ("lanes", lanes), ("layer", layers)):
             for value in values:
                 extract.line(highway="residential", name=f"{key} {value}", **{key: value})

@@ -317,9 +317,13 @@ local function write_street(level, ref, network)
 	if limit then AttributeNumeric("maxspeed", limit) end
 end
 
+-- The format goes from -5 to 5. Large stations have a few more floors, for them the lowest or highest layer is nearer to
+-- the truth than none, which would mean the ground.
 local function write_layer()
 	local layer = tonumber(Find("layer"):match("^[+-]?%d+$"))
-	if layer and layer ~= 0 and layer >= -5 and layer <= 5 then AttributeNumeric("layer", layer) end
+	if layer and layer ~= 0 and math.abs(layer) < 20 then
+		AttributeNumeric("layer", math.max(-5, math.min(5, layer)))
+	end
 end
 
 -- What is above or below other things
