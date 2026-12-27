@@ -491,7 +491,7 @@ def check_counts(checks, search, found, region, extract, downloads, result):
         print(f"       there is no {earlier.name} of an earlier build, so nothing can be compared with it")
         return
     now, before = (json.loads(path.read_text(encoding="utf-8")) for path in (result, earlier))
-    wrong, total = counts.compare_with_earlier(now, before)
+    wrong, total = counts.compare_with_earlier(now, before, region.shown_names)
     checks.result("as much of everything as in the earlier build", wrong, total)
     if wrong:
         print(f"       If that is right, {result} has to replace regions/{region.id}/{earlier.name}")

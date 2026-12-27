@@ -104,7 +104,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
 3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, roads and what kind of number they have, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
-4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
+4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, if a rare attribute like `min_height` is gone completely, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
 
 ## How it works
 
