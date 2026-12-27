@@ -1,0 +1,186 @@
+# Builds the map of one region with all checks. The map can be downloaded for a week from the page of the run.
+# It only reads the repository. Nothing is published or signed, and there are no secrets: see PUBLISHING.md for that.
+#
+# To start it: "Run workflow" on the page of this workflow, or push a branch with the name maps/<region>.
+#
+# England needs hours and nearly all the memory of a computer of GitHub. So its three parts are made at the same time on
+# three of them, and a fourth one makes the map of the parts and checks it. All regions are built in this way.
+name: Map
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: Its id in regions/regions.json, for example gb-wls
+        required: true
+      date:
+        description: Date of the data like 261224, empty for the newest
+      number:
+        description: For another map from the same data, from 1 on
+        default: "1"
+  push:
+    branches: ["maps/*"]
+
+permissions:
+  contents: read
+
+# A newer run for the same region stops the older one
+concurrency:
+  group: map-${{ inputs.region || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  NUMBER: ${{ inputs.number || '1' }}
+
+jobs:
+  data:
+    name: Data and programs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      region: ${{ steps.data.outputs.region }}
+    steps:
+      # Each action is pinned to a commit, because a tag can be moved to other code
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # All parts have to be made from the same data, so it is only loaded here. This is first, because it finds mistakes
+      # in the name of the region or the date.
+      - name: Load the data
+        id: data
+        env:
+          REGION: ${{ inputs.region || github.ref_name }}
+          DATE: ${{ inputs.date }}
+        run: |
+          region=${REGION#maps/}
+          ./load-extract "$region" data "$DATE"
+          echo "region=$region" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: data
+          path: data/*.osm.pbf
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+      # The same as in ci.yml: only a change of the Dockerfile needs new programs
+      - &find-programs
+        name: Look for the programs in the cache
+        id: programs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: programs.tar
+          key: programs-${{ runner.arch }}-${{ hashFiles('Dockerfile') }}
+      - name: Make the programs
+        if: steps.programs.outputs.cache-hit != 'true'
+        run: |
+          ./make-image
+          podman save --output programs.tar "$(podman images --format '{{.Repository}}:{{.Tag}}' localhost/waypack-programs)"
+      - name: Keep the programs
+        if: steps.programs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: programs.tar
+          key: ${{ steps.programs.outputs.cache-primary-key }}
+
+  part:
+    name: Part
+    needs: data
+    strategy:
+      # The others may have worked for hours. "Re-run failed jobs" then only makes the missing one.
+      fail-fast: false
+      matrix:
+        part: [search, tiles, routing]
+    runs-on: ubuntu-24.04
+    # GitHub stops a job after 6 hours
+    timeout-minutes: 350
+    steps:
+      - *checkout
+      - *find-programs
+      # If the cache has lost them, build-region makes them again
+      - &load-programs
+        name: Load the programs from the cache
+        if: steps.programs.outputs.cache-hit == 'true'
+        run: podman load --input programs.tar && rm programs.tar
+      - &make-space
+        name: Make space on the disk
+        run: |
+          # England needs about 16 GB. These are tools for other projects.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df --human-readable .
+          free --human
+      - &get-data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: data
+          path: data
+
+      - name: Make the part
+        env:
+          REGION: ${{ needs.data.outputs.region }}
+          PART: ${{ matrix.part }}
+        run: ./build-region "$REGION" data/*.osm.pbf out --number "$NUMBER" --only "$PART"
+      # With the folders below "out", so that the next job only has to load all three into its own "out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part-${{ matrix.part }}
+          path: out/*/*-parts
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  map:
+    name: Map and checks
+    needs: [data, part]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      REGION: ${{ needs.data.outputs.region }}
+    steps:
+      - *checkout
+      - *find-programs
+      - *load-programs
+      - *make-space
+      - *get-data
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: part-*
+          path: out
+          merge-multiple: true
+
+      - name: Make the map and check it
+        run: ./build-region "$REGION" data/*.osm.pbf out --number "$NUMBER" --only finish
+
+      - name: Show the sizes, checksums and times
+        run: |
+          { echo '```'; (cd "out/$REGION" && ls -l -- *-download && sha256sum -- *-download/* && cat -- *-report.json); echo '```'; } \
+              >> "$GITHUB_STEP_SUMMARY"
+
+      # The folder that ./publish needs. The one for a device has the same files, but not compressed.
+      - name: Offer the map for a week
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: map-${{ needs.data.outputs.region }}
+          path: |
+            out/*/*-download
+            out/*/*-report.json
+            out/*/*-counts.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+      # If there is much less of something than before, somebody has to look whether that is right
+      - name: Offer the counts of a map that was refused
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refused-counts
+          path: out/*/*-work/counts.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true

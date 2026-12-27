@@ -1,0 +1,47 @@
+#!/bin/sh
+# Loads the data of a region from Geofabrik, and compares its checksum.
+#
+#   ./load-extract <region id> <folder> [<date>]
+#
+# The date has the form that Geofabrik uses, 261224 for 24 December 2026. Without it the newest data is loaded. Prints
+# the name of the file.
+set -eu
+
+[ $# -ge 2 ] || { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+region=$1
+folder=$2
+date=${3:-}
+
+address=$(python3 -I - "$(dirname "$(realpath "$0")")/regions/regions.json" "$region" <<'END'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as file:
+    regions = {entry["id"]: entry["extract"] for entry in json.load(file)["regions"]}
+if sys.argv[2] not in regions:
+    sys.exit(f"'{sys.argv[2]}' isn't in regions/regions.json. Known regions: {', '.join(regions)}")
+print(regions[sys.argv[2]])
+END
+)
+
+load() {
+    # the same as in test-region: the pauses get longer, all of them are about four minutes
+    curl --fail --silent --show-error --location --retry 8 --retry-all-errors "$@"
+}
+
+case $date in
+    # "latest" leads to the file of a day. Its real name is needed, because "latest" can be another one a moment later.
+    '') address=$(load --head --output /dev/null --write-out '%{url_effective}' "$address") ;;
+    [0-9][0-9][0-9][0-9][0-9][0-9]) address=$(echo "$address" | sed "s/-latest\./-$date./") ;;
+    *) echo "'$date' isn't a date like 261224" >&2; exit 1 ;;
+esac
+
+name=${address##*/}
+mkdir -p "$folder"
+if [ ! -f "$folder/$name" ]; then
+    echo "Loading $address" >&2
+    load --output "$folder/$name.part" "$address"
+    sum=$(load "$address.md5" | cut -d ' ' -f 1)
+    echo "$sum  $folder/$name.part" | md5sum --check --quiet >&2 ||
+        { rm "$folder/$name.part"; echo "$name is damaged, try again" >&2; exit 1; }
+    mv "$folder/$name.part" "$folder/$name"
+fi
+echo "$folder/$name"

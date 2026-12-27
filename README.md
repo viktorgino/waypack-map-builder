@@ -18,10 +18,8 @@ You need Linux with Podman or Docker (tried on Debian and Ubuntu), and the data 
 ```sh
 git clone <address of this repository> waypack-map-builder
 cd waypack-map-builder
-curl -LO https://download.geofabrik.de/europe/united-kingdom/wales/wales-latest.osm.pbf
-curl -L https://download.geofabrik.de/europe/united-kingdom/wales/wales-latest.osm.pbf.md5    # compare it:
-md5sum wales-latest.osm.pbf
-./build-region gb-wls wales-latest.osm.pbf out
+extract=$(./load-extract gb-wls data)    # the newest data, and compares its checksum
+./build-region gb-wls "$extract" out
 ```
 
 The first run also makes the container image, and loads the [water polygons](https://osmdata.openstreetmap.de/data/water-polygons.html) of the whole world (0.9 GB) into `out/cache`. Afterwards there is:
@@ -66,7 +64,7 @@ This runs the tests of the programs, builds the map with all checks, and puts it
 
 For a map of today use `build-region` like for any other region, with [this data](https://download.geofabrik.de/europe/isle-of-man.html).
 
-**On GitHub** the same runs for each push and each pull request, see `.github/workflows/ci.yml`. It builds the map twice and compares the two. The map can be downloaded for a week, at the bottom of the page of the run. The image and the data are kept in the cache of GitHub, so they are only made or loaded again if `Dockerfile` or `test-region` have changed, or if nobody has used them for a week. The large regions aren't built there.
+**On GitHub** the same runs for each push and each pull request, see `.github/workflows/ci.yml`. It builds the map twice and compares the two. The map can be downloaded for a week, at the bottom of the page of the run. The image and the data are kept in the cache of GitHub, so they are only made or loaded again if `Dockerfile` or `test-region` have changed, or if nobody has used them for a week. For the other regions see [Building on GitHub](#building-on-github).
 
 ### What it needs
 
@@ -90,6 +88,24 @@ The data, the water polygons (0.9 GB) and the image (0.6 GB, more while it is ma
 **No file may have 2,000,000,000 bytes or more,** neither one of the download nor all of them as one `.waypack` file, because the maps are offered as files of a GitHub release. A build that gets larger stops as early as it knows it, mostly after the tiles. Then the region has to be split into several ones. From 1,900,000,000 on there is a warning.
 
 Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its list of countries. That does no harm: these are special rules for countries that aren't in the data.
+
+### Building on GitHub
+
+`.github/workflows/map.yml` builds the map of any region on the computers of GitHub, which are free for public repositories. There are two ways to start it:
+
+- **"Run workflow"** on the page of the workflow *Map*, with the id of the region. GitHub only shows it if the file is in the default branch.
+- **Push a branch** with the name `maps/<region>`: `git push origin HEAD:maps/gb-wls`
+
+At the bottom of the page of the run there is the map for a week, for people with a GitHub account. It has the `-download` folder, the report and the counts. **Nothing is published or signed,** [PUBLISHING.md](PUBLISHING.md) says how to go on with it.
+
+**Several computers for one map:** one of GitHub has 16 GB of memory and stops after six hours, which is only just enough for England. The search index, the tiles and the routes don't need each other, so three computers make them at the same time, and a fourth one makes the map of them. That also works without GitHub:
+
+```sh
+./build-region gb-eng "$extract" out --only tiles      # the same with search and routing
+./build-region gb-eng "$extract" out --only finish     # when all three are in out/gb-eng/<build>-parts
+```
+
+The result is the same as from a single computer. All of them need the same version of this repository and the same data.
 
 ## Regions
 
