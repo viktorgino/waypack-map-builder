@@ -1,0 +1,8 @@
+# What the attribute "building" of a building says, for the height of buildings of which OpenStreetMap doesn't know it.
+# First the value in the map, then the values of the tag building=* that become this one. All others say nothing about
+# the height, like yes, residential or retail, so the attribute isn't there.
+garage       garage garages carport shed hut cabin static_caravan mobile_home beach_hut kiosk
+house        house detached semidetached_house terrace bungalow
+apartments   apartments flats dormitory
+industrial   industrial warehouse factory manufacture hangar
+church       church chapel cathedral

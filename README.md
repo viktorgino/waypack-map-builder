@@ -131,6 +131,10 @@ For a shield, a map has to know more than the number: the A470 in Wales has a gr
 
 OpenStreetMap has a place for this, the route relations, but in Great Britain hardly any of them says it: of 10,499 parts of white A roads in Wales not a single one. The class of the road and the form of the number do. How, is different in each country, so `profile/networks.txt` has the rules for each one. If no rule fits there is no network, for example on slip roads with an A number, where about 5 % would be wrong. For a country without rules the network of the route relation is used, if there is one.
 
+### Buildings, limits and lanes
+
+`height`, `min_height`, `levels`, `min_level`, `maxspeed` (always km/h) and `lanes` are only there if OpenStreetMap has them in a form that can be read in one way only: `30 ft`, `6'6"`, `10,5` and `20 mph` are converted, `approx 10`, `10-12`, `1,200`, a building of 2,000 m or a limit of 400 are left out. `building` is one of five words for buildings without a height, see `profile/buildings.txt`.
+
 ### Borders
 
 The borders of countries and states are the ways of their relations (`admin_level` 2, 3 and 4). Those at sea are left out, they have the tag `maritime=yes` or are the coastline.

@@ -17,6 +17,10 @@ local MIN_BUILDING = 2
 local OVERVIEW = 8
 local MIN_AREA_OVERVIEW = 6
 local MAX_ZOOM = 14
+-- What is higher or has more floors than anything on earth is a mistake
+local MAX_HEIGHT = 1000
+local MAX_LEVELS = 200
+local MAX_SPEED = 200
 -- The country of the region, for the signs beside its roads
 local COUNTRY = os.getenv("WAYPACK_COUNTRY") or ""
 -- The tags with names in the languages of the region
@@ -112,6 +116,15 @@ for _, line in ipairs(lines_of("networks.txt")) do
 	end
 end
 
+-- buildings.txt has what a kind of building says about its height
+local buildings = {}
+for _, line in ipairs(lines_of("buildings.txt")) do
+	local class, values = line:match("^(%S+)%s+(.+)$")
+	for value in values:gmatch("%S+") do
+		buildings[value] = class
+	end
+end
+
 local function keys_of(...)
 	local found, ret = {}, {}
 	for _, list in ipairs({ ... }) do
@@ -171,13 +184,43 @@ local function layer_at(item, level)
 	return level == MAX_ZOOM and item.layer or item.layer .. level
 end
 
--- Lengths are in meters, other units have to be written behind the number
+-- A number without a sign. Mappers also write a comma instead of the point, but three digits behind it can mean thousands.
+local function number_of(value)
+	if value:find("^%d+,%d%d?$") then value = value:gsub(",", ".") end
+	return value:find("^%d*%.?%d+$") and tonumber(value) or nil
+end
+
+local UNITS = {
+	[""] = 1, m = 1, meter = 1, meters = 1, metre = 1, metres = 1, cm = 0.01,
+	ft = 0.3048, feet = 0.3048, foot = 0.3048, ["'"] = 0.3048,
+}
+
+-- A height in meters. What can't be understood or can't be true is left out, a guess would look like a fact.
 local function meters(value)
-	local number, unit = value:match("^%s*([%d.]+)%s*(%a*)")
-	number = tonumber(number)
-	if not number or number <= 0 then return nil end
-	if unit == "ft" or value:find("'") then number = number * 0.3048 end
-	return number
+	local feet, inches = value:match("^%s*(%d+)'%s*(%d+)\"?%s*$")
+	local number, unit = value:match("^%s*([%d.,]+)%s*([%a']*)%s*$")
+	local ret
+	if feet then
+		ret = tonumber(feet) * 0.3048 + tonumber(inches) * 0.0254
+	elseif number and UNITS[unit] and number_of(number) then
+		ret = number_of(number) * UNITS[unit]
+	end
+	ret = ret and math.floor(ret * 10 + 0.5) / 10
+	return ret and ret > 0 and ret <= MAX_HEIGHT and ret or nil
+end
+
+local function floors(value)
+	local ret = number_of(value)
+	return ret and ret > 0 and ret <= MAX_LEVELS and ret or nil
+end
+
+-- A speed in km/h, which mph are converted to
+local function speed(value)
+	local number, unit = value:match("^%s*([%d.]+)%s*(.-)%s*$")
+	number = number and number_of(number)
+	if not number or not (unit == "" or unit == "km/h" or unit == "mph") then return nil end
+	number = math.floor(number * (unit == "mph" and 1.609344 or 1) + 0.5)
+	return number > 0 and number <= MAX_SPEED and number or nil
 end
 
 local function write_name(item, level)
@@ -262,8 +305,14 @@ local function write_street(level, ref, network)
 	end
 	if junction == "roundabout" or junction == "circular" then AttributeBoolean("roundabout", true) end
 	if find("toll") == "1" then AttributeBoolean("toll", true) end
-	local lanes = tonumber(Find("lanes"))
-	if lanes and lanes >= 1 and lanes < 20 then AttributeNumeric("lanes", math.floor(lanes)) end
+	local lanes, limit = tonumber(Find("lanes"):match("^%d+$")), speed(Find("maxspeed"))
+	if lanes and lanes >= 1 and lanes < 20 then AttributeNumeric("lanes", lanes) end
+	if limit then AttributeNumeric("maxspeed", limit) end
+end
+
+local function write_layer()
+	local layer = tonumber(Find("layer"):match("^[+-]?%d+$"))
+	if layer and layer ~= 0 and layer >= -5 and layer <= 5 then AttributeNumeric("layer", layer) end
 end
 
 -- What is above or below other things
@@ -273,17 +322,19 @@ local function write_height(level)
 	if level < MAX_ZOOM then return end
 	local bridge = find("bridge")
 	if bridge ~= "" and bridge ~= "0" then AttributeBoolean("bridge", true) end
-	local layer = tonumber(Find("layer"))
-	if layer and layer ~= 0 and layer > -20 and layer < 20 then AttributeNumeric("layer", layer) end
+	write_layer()
 end
 
 local function write_building()
-	local height, min_height = meters(Find("height")), meters(Find("min_height"))
-	local levels, min_level = tonumber(Find("building:levels")), tonumber(Find("building:min_level"))
-	if height then AttributeNumeric("height", math.floor(height * 10 + 0.5) / 10) end
-	if min_height then AttributeNumeric("min_height", math.floor(min_height * 10 + 0.5) / 10) end
-	if levels and levels > 0 and levels < 300 then AttributeNumeric("levels", levels) end
-	if min_level and min_level > 0 and min_level < 300 then AttributeNumeric("min_level", min_level) end
+	-- the lower end only if it is below the upper one, otherwise one of them is wrong
+	local function write_range(top, top_value, bottom, bottom_value)
+		if top_value then AttributeNumeric(top, top_value) end
+		if bottom_value and not (top_value and bottom_value >= top_value) then AttributeNumeric(bottom, bottom_value) end
+	end
+	write_range("height", meters(Find("height")), "min_height", meters(Find("min_height")))
+	write_range("levels", floors(Find("building:levels")), "min_level", floors(Find("building:min_level")))
+	text("building", buildings[Find("building")] or "")
+	write_layer()
 end
 
 local function write_point(item, add_layer)

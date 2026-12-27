@@ -74,6 +74,10 @@ class Tiles:
             archive = pmtiles.Archive(folder / "tiles.pmtiles")
             self.features = [(pmtiles.tile_zxy(entry.tile), feature)
                              for entry in archive.entries for feature in vector_tile.features(archive.tile(entry))]  # fmt: skip
+        for _, feature in self.features:
+            for key, value in feature.tags.items():
+                if isinstance(value, float):  # with 32 bits, 2.2 is 2.2000000477
+                    feature.tags[key] = round(value, 3)
 
     def tags(self, kind, level=14):
         """The different attributes of the things whose type begins like this"""
@@ -183,6 +187,67 @@ class Roads(unittest.TestCase):
         """The network of the route relation with this number, as it is in OpenStreetMap"""
         self.assertEqual([("D 7", "XX:any"), ("D 7;D 8", None)],
                          self.numbers("im", (54.10, -4.60), [("trunk", "D 7"), ("trunk", "D 7;D 8")], ""))  # fmt: skip
+
+    def test_other_facts(self):
+        """At level 14 only, except for the number and what is underground"""
+        extract = Extract(54.10, -4.60)
+        limits = {"30 mph": 48, "20mph": 32, "50": 50, "60 km/h": 60, "none": None, "GB:nsl_single": None, "5 knots": None,
+                  "20 mph;30 mph": None, "400": None, "0 mph": None, "walk": None}  # fmt: skip
+        lanes = {"2": 2, "19": 19, "0": None, "20": None, "1.5": None, "2;1": None, "0x2": None}
+        layers = {"-1": -1, "+1": 1, "5": 5, "0": None, "-6": None, "0.5": None, "0;1": None}
+        for key, values in (("maxspeed", limits), ("lanes", lanes), ("layer", layers)):
+            for value in values:
+                extract.line(highway="residential", name=f"{key} {value}", **{key: value})
+        extract.line(highway="primary", name="All", ref="A1", oneway="-1", toll="yes", bridge="viaduct", tunnel="yes",
+                     layer="1", lanes="3", maxspeed="40 mph")  # fmt: skip
+        extract.line(highway="primary", name="Roundabout", junction="roundabout", oneway="yes", toll="no", bridge="no")
+        tiles = Tiles("im", extract)
+        found = tiles.by_name()
+        for key, values in (("maxspeed", limits), ("lanes", lanes), ("layer", layers)):
+            self.assertEqual(values, {value: found[f"{key} {value}"].get(key) for value in values})
+        always = {"type": "street_4_city", "tunnel": True}
+        numbers = always | {"ref": "A1", "network": "im:a-road", "name": "All"}
+        self.assertEqual(numbers | {"oneway": -1, "toll": True, "bridge": True, "layer": 1, "lanes": 3, "maxspeed": 64},
+                         found["All"])  # fmt: skip
+        self.assertEqual({"type": "street_4_city", "name": "Roundabout", "roundabout": True, "oneway": 1}, found["Roundabout"])
+        self.assertEqual(numbers, tiles.by_name(12)["All"])
+        self.assertIn(numbers, tiles.tags("street_4", 10))
+        self.assertIn(always, tiles.tags("street_4", 8))
+
+
+class Buildings(unittest.TestCase):
+    """Their heights are in meters. What isn't certain is left out."""
+
+    HEIGHTS = {"12": 12, "7.46": 7.5, "8 m": 8, "2.5m": 2.5, ".5": 0.5, "10,5": 10.5, "30 ft": 9.1, "20'": 6.1, "7' 2": 2.2,
+               "6'6\"": 2, "50cm": 0.5, "1,200": None, "approx 10": None, "~10": None, "10-12": None, "3;4": None,
+               "2000 m": None, "-4": None, "0": None, "5 storeys": None, "1e2": None, "": None}  # fmt: skip
+    LEVELS = {"2": 2, "1.5": 1.5, "1,5": 1.5, "0": None, "-1": None, "201": None, "1e+51": None, "2;3": None, "G": None}
+    CLASSES = {"garages": "garage", "semidetached_house": "house", "apartments": "apartments", "warehouse": "industrial",
+               "chapel": "church", "yes": None, "retail": None}  # fmt: skip
+
+    def test_buildings(self):
+        extract, expected = Extract(54.10, -4.60), []
+
+        def building(result, **tags):
+            extract.area(**{"building": "yes"} | tags)
+            expected.append({"type": "poly_building"} | {key: value for key, value in result.items() if value is not None})
+
+        for text, value in self.HEIGHTS.items():
+            building({"height": value}, height=text)
+        for text, value in self.LEVELS.items():
+            building({"levels": value}, building__levels=text)
+        for text, value in self.CLASSES.items():
+            building({"building": value}, building=text)
+        building({"height": 20, "min_height": 4, "layer": 1}, height="20", min_height="4 m", layer="1")
+        building({"levels": 5, "min_level": 2}, building__levels="5", building__min_level="2")
+        building({"min_height": 3.5}, min_height="3.5")
+        # one of the two is wrong, so it stands on the ground
+        building({"height": 4}, height="4", min_height="20")
+        building({"levels": 2}, building__levels="2", building__min_level="2")
+        found = Tiles("im", extract).tags("poly_building")
+        order = lambda tags: sorted(map(str, tags.items()))  # noqa: E731
+        different = [tags for i, tags in enumerate(expected) if tags not in expected[:i]]
+        self.assertEqual(sorted(different, key=order), sorted(found, key=order))
 
 
 if __name__ == "__main__":
