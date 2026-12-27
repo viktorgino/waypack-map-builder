@@ -100,6 +100,20 @@
     ["Wrexham - Bangor", 53.0460, -2.9930, 53.2280, -4.1280, 107],
     ["Cardiff - Holyhead", 51.4816, -3.1791, 53.3090, -4.6330, 325]
   ],
+  "roads": {
+    "source": "sabre-roads.org.uk says which parts of the A roads are primary routes. The points were chosen on the map.",
+    "places": [
+      ["M4 near Port Talbot", 51.5877, -3.7673, "M4", "gb:motorway"],
+      ["A48(M) east of Cardiff", 51.5496, -3.078, "A48(M)", "gb:motorway"],
+      ["A470 near Rhayader", 52.3312, -3.5389, "A470", "gb:primary-route"],
+      ["A55 near Abergele", 53.2742, -3.5467, "A55", "gb:primary-route"],
+      ["A487 in Aberystwyth", 52.4099, -4.0852, "A487", "gb:primary-route"],
+      ["A487 in St Davids", 51.8807, -5.2612, "A487", "gb:a-road"],
+      ["A4061 over the Bwlch", 51.6303, -3.5413, "A4061", "gb:a-road"],
+      ["B4265 near Llantwit Major", 51.4103, -3.4644, "B4265", "gb:b-road"],
+      ["B4560 near Llangynidr", 51.8486, -3.2344, "B4560", "gb:b-road"]
+    ]
+  },
   "sea": [
     ["Swansea Bay", 51.57, -3.9, 6],
     ["Menai Strait near Beaumaris", 53.27, -4.08, 10],

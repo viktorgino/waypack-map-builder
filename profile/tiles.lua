@@ -17,6 +17,8 @@ local MIN_BUILDING = 2
 local OVERVIEW = 8
 local MIN_AREA_OVERVIEW = 6
 local MAX_ZOOM = 14
+-- The country of the region, for the signs beside its roads
+local COUNTRY = os.getenv("WAYPACK_COUNTRY") or ""
 -- The tags with names in the languages of the region
 local OTHER_NAMES = {}
 for language in (os.getenv("WAYPACK_LANGUAGES") or ""):gmatch("%S+") do
@@ -25,6 +27,15 @@ end
 -- Navit uses the next one for the zooms between these. Tiles for each zoom would nearly double the size of the map.
 -- They have to be the same as in waypack/tiles.py.
 local LEVELS = { 14, 12, 10, 8, 6, 4, 2, 0 }
+
+-- The lines of a table without the comments
+local function lines_of(name)
+	local ret = {}
+	for line in io.lines(folder .. "/" .. name) do
+		if line ~= "" and line:sub(1, 1) ~= "#" then table.insert(ret, line) end
+	end
+	return ret
+end
 
 local LAYERS = {
 	street = "street", ramp = "street", highway = "street", roundabout = "street", living = "street",
@@ -84,6 +95,20 @@ for line in io.lines(folder .. "/rules.txt") do
 			add_rule(rules.n, tags, item_type)
 			if what == "?" then add_rule(rules.p, tags, item_type) end
 		end
+	end
+end
+
+-- networks.txt has the kinds of road numbers of each country
+local networks = {}
+for _, line in ipairs(lines_of("networks.txt")) do
+	local country, classes, number, network = line:match("^(%u%u) (%S+)%s+(%S+)%s+(%S+)$")
+	if not country then error("networks.txt has a wrong line: " .. line) end
+	if country == COUNTRY then
+		local rule = { number = "^" .. number:gsub("%p", "%%%0"):gsub("%%#", "%%d+") .. "$", network = network }
+		for class in classes:gmatch("[^,]+") do
+			rule[class] = true
+		end
+		table.insert(networks, rule)
 	end
 end
 
@@ -172,8 +197,52 @@ local function is_visible(size, level, building)
 	return pixels >= (building and MIN_BUILDING or level <= OVERVIEW and MIN_AREA_OVERVIEW or MIN_AREA)
 end
 
-local function write_street(level)
-	if level >= 10 then text("ref", Find("ref")) end
+-- The networks of the routes that a way belongs to, by their numbers
+local function read_relations()
+	local routes = {}
+	while true do
+		local relation = NextRelation()
+		if not relation then break end
+		routes[FindInRelation("ref"):gsub("%s", "")] = FindInRelation("network")
+	end
+	return routes
+end
+
+-- The kind of a road number, see networks.txt
+local function network_of(number, routes)
+	number = number:gsub("%s", "")
+	local class = Find("highway")
+	for _, rule in ipairs(networks) do
+		if rule[class] and number:find(rule.number) then return rule.network end
+	end
+	return routes[number] or ""
+end
+
+-- The numbers of a road, and the network of each one in the same order. It is empty where nobody knows it.
+local function read_numbers(routes)
+	local numbers, found, known = {}, {}, {}
+	local function add(tag, needs_network)
+		for number in Find(tag):gmatch("[^;]+") do
+			number = number:match("^%s*(.-)%s*$")
+			local network = network_of(number, routes)
+			if number ~= "" and not known[number] and (network ~= "" or not needs_network) then
+				known[number] = true
+				table.insert(numbers, number)
+				table.insert(found, network)
+			end
+		end
+	end
+	add("ref", false)
+	add("int_ref", true)
+	local list = table.concat(found, ";")
+	return table.concat(numbers, ";"), list:find("[^;]") and list or ""
+end
+
+local function write_street(level, ref, network)
+	if level >= 10 then
+		text("ref", ref)
+		text("network", network)
+	end
 	if level < MAX_ZOOM then return end
 	local oneway, junction = find("oneway"), Find("junction")
 	if oneway == "1" then
@@ -243,17 +312,26 @@ function node_function()
 	end
 end
 
+-- For countries without rules in networks.txt the numbered routes
+function relation_scan_function()
+	if #networks > 0 or Find("route") ~= "road" or Find("ref") == "" then return end
+	if Find("network"):find("^[^;]+$") then Accept() end
+end
+
 function way_function()
 	local closed = IsClosed()
+	local routes = read_relations()
 	for _, item in pairs(matches(rules.w)) do
 		-- borders on water are left out, like the one that goes around an island in the sea
 		if item.kind == "line" and not (item.is_border and find("maritime") == "1") then
+			local ref, network
+			if item.layer == "street" then ref, network = read_numbers(routes) end
 			for _, level in ipairs(LEVELS) do
 				if level < item.zoom then break end
 				Layer(layer_at(item, level), false)
 				Attribute("type", item.name)
 				write_name(item, level)
-				if item.layer == "street" then write_street(level) end
+				if ref then write_street(level, ref, network) end
 				write_height(level)
 			end
 		elseif item.kind == "area" and closed then

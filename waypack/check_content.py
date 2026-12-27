@@ -42,6 +42,7 @@ KNOWN_ADDRESS = 300
 LABEL = 200
 FIRST_HITS = 10
 RARE = 20  # so few lines of a type can all be too short for the next level
+NUMBERS = 10  # the first level at which roads have their numbers
 SAME_POINT = 1  # metre, between a node and its label
 # These are only for the search, and only the languages of the region are on the map as well
 SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")
@@ -485,11 +486,30 @@ def check_counts(checks, search, found, region, extract, downloads, result):
         print(f"       If that is right, {result} has to replace regions/{region.id}/{earlier.name}")
 
 
-def check_sea(checks, archive, known):
-    tiles = {}
-    for entry in archive.entries:
-        for i in range(entry.run):
-            tiles[pmtiles.tile_zxy(entry.tile + i)] = entry
+def has_networks(country):
+    """Whether there are rules for its road numbers"""
+    lines = (PROFILE / "networks.txt").read_text(encoding="utf-8").splitlines()
+    return any(line.startswith(f"{country} ") for line in lines)
+
+
+def check_roads(checks, archive, tiles, known):
+    """Known roads have their number and its network, from the first level with numbers on"""
+    wrong, total = [], 0
+    for name, lat, lng, number, network in known["places"]:  # [name, latitude, longitude, ref, network]
+        for level in range(LEVELS[0], NUMBERS - 1, -2):
+            total += 1
+            tile = tile_of(level, lat, lng)[0]
+            content = vector_tile.features(archive.tile(tiles[tile])) if tile in tiles else ()
+            found = {pair for feature in content if feature.tags.get("ref")
+                     for pair in zip(feature.tags["ref"].split(";"), feature.tags.get("network", "").split(";"))}  # fmt: skip
+            here = {network for ref, network in found if ref == number}
+            # a tile of a lower level can also have another part of the road, of another kind
+            if network not in here or level == LEVELS[0] and len(here) > 1:
+                wrong.append(f"{name}, level {level}: {here or 'no road'} instead of {network}")
+    checks.result("known roads have the right kind of number", wrong, total)
+
+
+def check_sea(checks, archive, tiles, known):
     # what has to be there, and what mustn't
     expected = {"sea": ("sea",), "land": (), "lakes": ("lake",)}
     wrong, total = [], 0
@@ -627,7 +647,9 @@ def main(region_id, extract, package, downloads, result):
     found = check_map(checks, search, archive, inside, places, region)
     check_hours(checks, search, known["hours"])
     check_counts(checks, search, found, region, extract, downloads, Path(result))
-    check_sea(checks, archive, known)
+    tiles = {pmtiles.tile_zxy(entry.tile + i): entry for entry in archive.entries for i in range(entry.run)}
+    check_roads(checks, archive, tiles, known["roads"])
+    check_sea(checks, archive, tiles, known)
     check_routes(checks, package / PARTS["routing"], region, known)
     check_limits(checks, package / PARTS["routing"], known)
     check_sizes(checks, downloads, extract, known)

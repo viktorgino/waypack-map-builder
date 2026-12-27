@@ -65,6 +65,19 @@
     ["Leeds - Sheffield", 53.8, -1.549, 53.381, -1.47, 61],
     ["Liverpool - Manchester", 53.407, -2.99, 53.48, -2.243, 56]
   ],
+  "roads": {
+    "source": "sabre-roads.org.uk says which parts of the A roads are primary routes. The points were chosen on the map.",
+    "places": [
+      ["M1 near Nottingham", 53.1216, -1.3331, "M1", "gb:motorway"],
+      ["A1(M) near Wetherby", 53.9669, -1.3702, "A1(M)", "gb:motorway"],
+      ["M6 Toll near Lichfield", 52.6297, -1.8036, "M6 Toll", "gb:motorway"],
+      ["A46 around Lincoln", 53.2329, -0.5979, "A46", "gb:primary-route"],
+      ["A57 west of Lincoln", 53.2654, -0.6556, "A57", "gb:primary-route"],
+      ["A57 west of Sheffield", 53.3806, -1.5261, "A57", "gb:a-road"],
+      ["B1188 near Metheringham", 53.1484, -0.4211, "B1188", "gb:b-road"],
+      ["B6318 along Hadrian's Wall", 55.013, -2.02, "B6318", "gb:b-road"]
+    ]
+  },
   "sea": [
     ["North Sea near Great Yarmouth", 52.6, 1.8, 6],
     ["Morecambe Bay", 54.0, -3.05, 10]

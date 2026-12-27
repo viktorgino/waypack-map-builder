@@ -95,7 +95,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 
 `regions/regions.json` has the list, at the moment Wales (`gb-wls`), Scotland (`gb-sct`), England (`gb-eng`) and the Isle of Man (`im`). A new one needs:
 
-1. **An entry in the list:** names, the group that it belongs to (`parent`, another entry in `groups`, and a group can be in another one), countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive and what its postcodes look like. If Valhalla says that a time zone "can't be resolved", `timezone_links` needs the name of the one that it belongs to: `Europe/Isle_of_Man` always has the same time as `Europe/London`. A region with several countries or time zones isn't possible yet, the build says so.
+1. **An entry in the list:** names, the group that it belongs to (`parent`, another entry in `groups`, and a group can be in another one), countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive and what its postcodes look like. If Valhalla says that a time zone "can't be resolved", `timezone_links` needs the name of the one that it belongs to: `Europe/Isle_of_Man` always has the same time as `Europe/London`. A region with several countries or time zones isn't possible yet, the build says so. `profile/networks.txt` needs rules for the road numbers of a new country.
 2. **Its outline,** `regions/<id>/outline.geojson`, made from the border relation:
    ```sh
    curl https://api.openstreetmap.org/api/0.6/relation/58437/full > relation.osm
@@ -103,7 +103,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
    podman run --rm --security-opt label=disable --volume "$PWD/regions:/opt/waypack/regions" --volume "$PWD/relation.osm:/relation.osm:ro" \
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
-3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
+3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, roads and what kind of number they have, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
 4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
 
 ## How it works
@@ -121,9 +121,15 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
 | `check_package` | Checks the files like an app has to do before it opens them |
-| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties and routes, the sea, opening hours, how much there is of everything, the size |
+| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, opening hours, how much there is of everything, the size |
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different.
+
+### Road numbers
+
+For a shield, a map has to know more than the number: the A470 in Wales has a green one, the A4061 a white one. So each street with a `ref` also has a `network`, like `gb:primary-route` or `gb:a-road`. With several numbers it has several networks in the same order, `A483;A5` and `gb:primary-route;gb:primary-route`. **It says what the road is, not which colours its shield has,** the app decides that.
+
+OpenStreetMap has a place for this, the route relations, but in Great Britain hardly any of them says it: of 10,499 parts of white A roads in Wales not a single one. The class of the road and the form of the number do. How, is different in each country, so `profile/networks.txt` has the rules for each one. If no rule fits there is no network, for example on slip roads with an A number, where about 5 % would be wrong. For a country without rules the network of the route relation is used, if there is one.
 
 ### Opening hours
 

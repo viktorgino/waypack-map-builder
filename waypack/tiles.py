@@ -3,7 +3,7 @@
     python3 -m waypack.tiles <region id> <extract.osm.pbf> <sea.geojson> <sea-pieces.geojson> <work folder>
                              <tiles.pmtiles>
 
-What is in the tiles is decided in profile/: tiles.lua, rules.txt and levels.txt.
+What is in the tiles is decided in profile/: tiles.lua and its tables.
 """
 
 import gzip
@@ -105,11 +105,15 @@ def main(region_id, extract, sea, sea_in_pieces, work, result):
     raw = work / "tilemaker.pmtiles"
     # With several threads the order of the features and the cuts of areas are different each time. One takes about twice
     # as long, but two builds from the same data are the same.
+    environment = {
+        "WAYPACK_PROFILE": str(PROFILE),
+        "WAYPACK_LANGUAGES": " ".join(region.shown_languages),
+        "WAYPACK_COUNTRY": region.countries[0],
+    }
     subprocess.run(
         ["tilemaker", "--input", extract, "--output", raw, "--config", config, "--process", PROFILE / "tiles.lua",
          "--store", store, "--threads", "1", "--quiet"],
-        env=os.environ | {"WAYPACK_PROFILE": str(PROFILE), "WAYPACK_LANGUAGES": " ".join(region.shown_languages)},
-        check=True)  # fmt: skip
+        env=os.environ | environment, check=True)  # fmt: skip
 
     # Tilemaker writes the tiles in another order than the format wants
     archive = pmtiles.Archive(raw)

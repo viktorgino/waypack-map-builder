@@ -77,6 +77,15 @@
     ["A4 on the west coast", 54.2557, -4.6253, "none"],
     ["A36 over the Sloc", 54.1263, -4.7291, "none"]
   ],
+  "roads": {
+    "source": "The letters of the numbers. There are no primary routes. The points were chosen on the map.",
+    "places": [
+      ["A1 near Crosby", 54.1838, -4.5659, "A1", "im:a-road"],
+      ["A18 on Snaefell", 54.226, -4.4732, "A18", "im:a-road"],
+      ["A36 over the Sloc", 54.1263, -4.7291, "A36", "im:a-road"],
+      ["B22 near West Baldwin", 54.211, -4.5218, "B22", "im:b-road"]
+    ]
+  },
   "sea": [
     ["Douglas Bay", 54.155, -4.455, 10],
     ["Ramsey Bay", 54.335, -4.35, 8],

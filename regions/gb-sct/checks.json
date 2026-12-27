@@ -123,6 +123,19 @@
     ["Oban - Craignure, with a ferry", 56.415, -5.471, 56.47, -5.7, 18],
     ["Ardrossan - Brodick, with a ferry", 55.643, -4.81, 55.578, -5.14, 21]
   ],
+  "roads": {
+    "source": "sabre-roads.org.uk says which parts of the A roads are primary routes. The points were chosen on the map.",
+    "places": [
+      ["M74 near Lesmahagow", 55.5924, -3.8318, "M74", "gb:motorway"],
+      ["A823(M) near Rosyth", 56.0469, -3.4277, "A823(M)", "gb:motorway"],
+      ["A9 near Dalwhinnie", 56.8769, -4.2565, "A9", "gb:primary-route"],
+      ["A9 near Larbert", 56.0329, -3.8505, "A9", "gb:a-road"],
+      ["A82 at Loch Lochy", 56.8936, -4.9227, "A82", "gb:primary-route"],
+      ["A82 in Glasgow", 55.8787, -4.2924, "A82", "gb:a-road"],
+      ["A93 near Ballater", 57.0436, -3.1827, "A93", "gb:a-road"],
+      ["B862 near Foyers", 57.22, -4.4947, "B862", "gb:b-road"]
+    ]
+  },
   "sea": [
     ["Firth of Forth", 56.07, -3.0, 6],
     ["Moray Firth", 57.8, -3.6, 6],

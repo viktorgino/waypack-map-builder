@@ -1,0 +1,28 @@
+# Which kind of road number something is, so that a map can draw the right shield: the attribute "network" of a street
+#
+# Every country has its own signs, so each one has its own rules here. The first rule that fits is used.
+#   1. the country of the region, ISO 3166-1
+#   2. the values of highway=* that the rule is for
+#   3. the number without spaces, # is a number of any length
+#   4. the network. It only says what the road is. Which colours that has is decided by the app that draws the map.
+#
+# If no rule fits, the number has no network: no shield is better than a wrong one. If the country has no rules at all,
+# the network is the one of the route relation with the same number, as it is in OpenStreetMap.
+# Only the numbers in the tag "ref" are shown. The one of a European road (int_ref) is added if a rule fits to it, so a
+# country with green E signs needs a line for E#.
+
+# Great Britain. Only few numbered roads are in a route relation, and hardly any of these has a network. The colour of
+# the number of an A road depends on the road, not on the number: highway=trunk are the primary routes with green signs,
+# highway=primary the other A roads with white ones. Slip roads have the class of the larger road, so about 5 % of their
+# A numbers would be wrong, and they get none. European roads exist, but no sign shows them.
+GB motorway,motorway_link                                M#      gb:motorway
+GB motorway,motorway_link                                M#Toll  gb:motorway
+GB motorway,motorway_link                                A#(M)   gb:motorway
+GB trunk                                                 A#      gb:primary-route
+GB primary                                               A#      gb:a-road
+GB secondary,secondary_link,primary_link,trunk_link      B#      gb:b-road
+
+# Isle of Man. The primary routes of Great Britain don't exist there, highway=trunk are only its most important A roads.
+# It also has C, D and U numbers, they get no network.
+IM trunk,trunk_link,primary,primary_link                 A#      im:a-road
+IM secondary,secondary_link                              B#      im:b-road

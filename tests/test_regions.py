@@ -7,6 +7,7 @@ import zoneinfo
 from datetime import UTC, datetime, timedelta
 
 from waypack import regions
+from waypack.check_content import has_networks
 
 
 class Countries(unittest.TestCase):
@@ -18,6 +19,11 @@ class Countries(unittest.TestCase):
         self.assertEqual(["name:en", "name:gv"], region.shown_names)
         for code, is_one in (("IM1 2EE", True), ("IM99 1AN", True), ("IM81AT", True), ("CF10 1EP", False)):
             self.assertEqual(is_one, re.fullmatch(region.postcode, code) is not None, code)
+
+    def test_road_numbers(self):
+        """Without rules for its road numbers a country would have no shields, and nobody would notice it"""
+        self.assertEqual([], [code for code in regions.load()["countries"] if not has_networks(code)])
+        self.assertFalse(has_networks("XX"))
 
     def test_time_zones(self):
         """Valhalla gets another name for some of them, which has to have the same time"""
