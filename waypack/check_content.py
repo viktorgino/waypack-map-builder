@@ -470,7 +470,8 @@ def check_hours(checks, search, known):
 def check_counts(checks, search, found, region, extract, downloads, result):
     """Nothing got lost since the extract, nor since an earlier build"""
     houses = sum(len(search.houses(street)[1]) for (street,) in search.db.execute("select street from house"))
-    wrong, total = counts.compare_with_extract(found, search.db, houses, extract, LEVELS[0], region.postcode)
+    wrong, total = counts.compare_with_extract(
+        found, search.db, houses, extract, LEVELS[0], region.postcode, has_networks(region.countries[0]))  # fmt: skip
     checks.result("common things of the extract are in the map", wrong, total)
 
     sizes = {part: (downloads / name).stat().st_size for part, (name, _) in DOWNLOADS.items()}

@@ -41,6 +41,15 @@ IN_THE_TILES = {
     ("amenity=parking",): "poi_car_parking",
     ("addr:housenumber",): "house_number",
 }
+# Tags that become an attribute, with the layer that has it
+ATTRIBUTES = {
+    ("lanes",): "street.lanes",
+    ("maxspeed",): "street.maxspeed",
+    ("oneway=yes",): "street.oneway",
+    ("building:levels",): "building.levels",
+}
+# Nearly all of these roads have a number, and in countries with rules for them each number has a network
+NUMBERED = ("highway=motorway", "highway=trunk", "highway=primary", "highway=secondary")
 # The same for the points of interest of the index
 IN_THE_INDEX = ("amenity=pub", "amenity=school", "amenity=place_of_worship", "amenity=fuel", "amenity=parking",
                 "shop=supermarket", "tourism=hotel")  # fmt: skip
@@ -50,15 +59,18 @@ CALCULATED = {"opening_hours": "*", "hours": "*", "hours that may differ": "*!",
 
 
 class TileCounts:
-    """Features by (type, level): all of them, and the ones with a name"""
+    """Features by (type, level): all of them, and the ones with a name. The other attributes by (layer.name, level)."""
 
     def __init__(self):
-        self.all, self.named = Counter(), Counter()
+        self.all, self.named, self.attributes = Counter(), Counter(), Counter()
 
     def add(self, level, feature):
         key = feature.tags["type"], level
         self.all[key] += 1
         self.named[key] += feature.tags.get("name") is not None
+        for name in feature.tags:
+            if name not in ("type", "name"):
+                self.attributes[f"{feature.layer}.{name}", level] += 1
 
     def of(self, table, types, level):
         return sum(count for (kind, at), count in table.items() if at == level and re.fullmatch(types, kind))
@@ -75,7 +87,7 @@ def of_index(db):
 
 def of_extract(extract):
     """How often each tag of the lists above is there, and the different postcodes"""
-    tags = {tag for entry in IN_THE_TILES for tag in entry} | set(IN_THE_INDEX) | {"opening_hours"}
+    tags = {tag for entry in (*IN_THE_TILES, *ATTRIBUTES) for tag in entry} | set(IN_THE_INDEX) | {"opening_hours"}
     command = ["osmium", "tags-count", "--no-progress", extract, *sorted(tags), "addr:postcode=*"]
     ret, postcodes = Counter(), set()
     for line in subprocess.run(command, stdout=subprocess.PIPE, encoding="utf-8", check=True).stdout.splitlines():
@@ -87,14 +99,22 @@ def of_extract(extract):
     return ret, postcodes
 
 
-def compare_with_extract(tiles, db, houses, extract, last_level, postcode):
-    """Returns what is missing, and how many things were compared"""
+def compare_with_extract(tiles, db, houses, extract, last_level, postcode, has_networks):
+    """
+    :param has_networks: whether there are rules for the road numbers of the country
+    :return: what is missing, and how many things were compared
+    """
     found, postcodes = of_extract(extract)
     kinds = Counter()
     for tag, count in db.execute("select tag, count(*) from poi join kind on kind.id = poi.kind group by tag"):
         kinds[tag] += count
     pairs = [(" and ".join(tags) + " in the tiles", tiles.of(tiles.all, types, last_level), sum(found[t] for t in tags))
              for tags, types in IN_THE_TILES.items()]  # fmt: skip
+    pairs += [(f"{name} in the tiles", tiles.attributes[name, last_level], sum(found[t] for t in tags))
+              for tags, name in ATTRIBUTES.items()]  # fmt: skip
+    if has_networks:
+        pairs.append(("street.network in the tiles", tiles.attributes["street.network", last_level],
+                      sum(found[tag] for tag in NUMBERED)))  # fmt: skip
     pairs += [(f"{tag} in the index", kinds[tag], found[tag]) for tag in IN_THE_INDEX]
     pairs += [
         ("house numbers in the index", houses, found["addr:housenumber"]),
@@ -115,12 +135,17 @@ def compare_with_extract(tiles, db, houses, extract, last_level, postcode):
 
 
 def write(path, tiles, index, sizes):
-    """A line for each type: {level: [count, with a name]}"""
+    """A line for each attribute: {level: count}, and for each type: {level: [count, with a name]}"""
     types = {}
     for (kind, level), count in sorted(tiles.all.items()):
         types.setdefault(kind, {})[str(level)] = [count, tiles.named[kind, level]]
-    lines = ",\n".join(f"  {json.dumps(kind)}: {json.dumps(levels)}" for kind, levels in types.items())
-    text = f'{{\n "download_bytes": {json.dumps(sizes)},\n "index": {json.dumps(index)},\n "tiles": {{\n{lines}\n }}\n}}\n'
+    attributes = {}
+    for (name, level), count in sorted(tiles.attributes.items()):
+        attributes.setdefault(name, {})[str(level)] = count
+    attributes, types = (",\n".join(f"  {json.dumps(name)}: {json.dumps(levels)}" for name, levels in table.items())
+                         for table in (attributes, types))  # fmt: skip
+    text = (f'{{\n "download_bytes": {json.dumps(sizes)},\n "index": {json.dumps(index)},\n'
+            f' "attributes": {{\n{attributes}\n }},\n "tiles": {{\n{types}\n }}\n}}\n')  # fmt: skip
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
@@ -136,6 +161,10 @@ def compare_with_earlier(now, earlier):
 
     for table, before in earlier["index"].items():
         compare(f"{table} in the index", now["index"].get(table, 0), before)
+    # the first counts were written without them
+    for name, levels in earlier.get("attributes", {}).items():
+        for level, before in levels.items():
+            compare(f"{name} at level {level}", now["attributes"].get(name, {}).get(level, 0), before)
     for kind, levels in earlier["tiles"].items():
         for level, (before, named) in levels.items():
             count = now["tiles"].get(kind, {}).get(level, (0, 0))
