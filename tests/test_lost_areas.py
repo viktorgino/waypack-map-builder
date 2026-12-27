@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy
 import shapely
@@ -107,6 +108,25 @@ class LostAreas(unittest.TestCase):
                          self.compare(everything, region(*self.FIELDS, self.FIELDS[0])))  # fmt: skip
         self.assertEqual({missing, ("an area isn't in the data", "poly_farm")},
                          self.compare(everything, region(square(0, 0, 0.0021), *self.FIELDS[1:])))  # fmt: skip
+
+    def test_twice_in_an_area(self):
+        """Some parts of an area come twice in the same feature, for example all of them"""
+        lines = vector_tile.lines
+        with mock.patch.object(vector_tile, "lines", lambda feature: lines(feature) * 2):
+            found = self.compare(region(*self.FIELDS), region(*self.FIELDS))
+        self.assertEqual({("a part of an area is there twice", kind) for kind in ("poly_farm", "poly_water")}, found)
+
+        def ring(*corners):
+            return [*shapely.box(*corners).exterior.coords]
+
+        # the first part, the second one, and how much of the area is there twice
+        for first, second, expected in (((0, 0, 100, 100), (50, 0, 150, 100), 5000), ((0, 0, 100, 100), (100, 0, 200, 100), 0),
+                                        ((0, 0, 100, 100), (99, 0, 200, 100), 0), ((0, 0, 100, 100), (20, 20, 30, 30), 100),
+                                        ((-200, 0, 100, 100), (-100, 0, -10, 100), 0)):  # fmt: skip
+            with self.subTest(second=second), mock.patch.object(vector_tile, "lines", lambda _: [ring(*first), ring(*second)]):
+                area, twice = lost_areas.shapes_of(None)
+                self.assertEqual(expected, twice.area if lost_areas.is_wide(twice) else 0)
+                self.assertTrue(area.equals(shapely.box(*first).union(shapely.box(*second)).intersection(lost_areas.TILE)))
 
     def test_rounding(self):
         """Half a unit on each side isn't a difference, but a corner of the same size is one"""

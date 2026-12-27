@@ -55,9 +55,9 @@ ON_A_LINE = 8  # units of a tile, from a point of a line to the same line in the
 # England this takes nine minutes with one processor core.
 AREA_TILES = 500
 # Some areas may be different there: three, and one more for each 5,000 pieces. They are mapped wrong, and Tilemaker and
-# osmium understand them differently, for example without an outer line, or with two that have a common border. One in
-# 200,000 pieces is like that in Wales, but one in 30,000 in a large English city, so that could be four in the tiles of
-# England. When Tilemaker lost areas it was one in 1,000 in Wales, and one in 400 in England.
+# osmium understand them differently, for example without an outer line, or with two that cover each other. One in
+# 130,000 pieces is like that in Wales, but one in 30,000 in a large English city, so that could be four in the tiles of
+# England. When Tilemaker lost areas it was one in 1,500 in Wales, and one in 400 in England.
 STRANGE_AREAS, PIECES_PER_STRANGE_AREA = 3, 5_000
 # These are only for the search, and only the languages of the region are on the map as well
 SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")

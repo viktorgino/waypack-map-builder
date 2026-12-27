@@ -120,8 +120,12 @@ def signed_area(ring):
     return sum(x * next_y - next_x * y for (x, y), (next_x, next_y) in zip(ring, ring[1:]))
 
 
-def shape_of(feature):
-    """An area of a tile. Lines that go the other way round are holes in the one before them."""
+def shapes_of(feature):
+    """
+    Lines that go the other way round are holes in the one before them.
+
+    :return: the area of a feature in its tile, and what more than one of its parts cover
+    """
     parts, outer = [], 0
     for ring in vector_tile.lines(feature):
         area = signed_area(ring)
@@ -132,9 +136,13 @@ def shape_of(feature):
             outer = area
         else:
             parts[-1].append(ring)
+    parts = numpy.array([shapely.Polygon(ring, holes) for ring, *holes in parts], dtype=object)
     # Rounding can put a hole on the edge of its area. The other method of make_valid fills such a hole.
-    shape = shapely.MultiPolygon([(ring, holes) for ring, *holes in parts])
-    return shapely.intersection(shapely.make_valid(shape, method="structure", keep_collapsed=False), TILE)
+    parts = shapely.intersection(shapely.make_valid(parts, method="structure", keep_collapsed=False), TILE)
+    # In the whole area nobody sees any more that a part of it was there twice
+    one, other = shapely.STRtree(parts).query(parts, "intersects")
+    pairs = one < other
+    return shapely.union_all(parts), shapely.union_all(shapely.intersection(parts[one[pairs]], parts[other[pairs]]))
 
 
 def is_wide(shape):
@@ -203,11 +211,16 @@ def differences(extract, archive, number=None):
         for kind, name, piece in wanted.pop(tile, ()):
             kinds[kind][0].append((name, shapely.from_wkb(piece)))
             total += 1
+        doubled = defaultdict(list)
         for feature in vector_tile.features(archive.tile(entry)):
-            if feature.kind == vector_tile.AREA and feature.tags["type"] != "poly_water_tiled":
-                kinds[feature.tags["type"]][1].append(shape_of(feature))
+            kind = feature.tags["type"]
+            if feature.kind == vector_tile.AREA and kind != "poly_water_tiled":
+                shape, twice = shapes_of(feature)
+                kinds[kind][1].append(shape)
+                if is_wide(twice):
+                    doubled[kind].append(("a part of an area is there twice", twice))
         for kind, (here, there) in sorted(kinds.items()):
-            for what, shape in compare(here, there, number is None):
+            for what, shape in compare(here, there, number is None) + doubled[kind]:
                 point = shape.representative_point()
                 ret.append((round(shape.area), what, kind, position_in((LEVEL, *tile), point.x, point.y, EXTENT)))
     return sorted(ret, reverse=True), total, len(tiles)
