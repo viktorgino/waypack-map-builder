@@ -16,6 +16,8 @@ local MIN_BUILDING = 2
 -- A whole country has so many small fields that they are only noise on the map
 local OVERVIEW = 8
 local MIN_AREA_OVERVIEW = 6
+-- So short a culvert doesn't count at the lower levels, otherwise a stream would be cut at each road that it flows under
+local MIN_CULVERT = 10
 local MAX_ZOOM = 14
 -- What is higher or has more floors than anything on earth is a mistake
 local MAX_HEIGHT = 1000
@@ -240,11 +242,15 @@ local function write_name(item, level)
 	end
 end
 
--- Whether an area is large enough for a level. One pixel is a unit of the map at zoom 14, which is 0.62 m in Wales.
+-- How long something is on the screen. One pixel is a unit of the map at zoom 14, which is 0.62 m in Wales.
+local function pixels(meters, level)
+	return meters * 1.6 / 2 ^ (MAX_ZOOM - level)
+end
+
+-- Whether an area is large enough for a level
 local function is_visible(size, level, building)
 	if level == MAX_ZOOM then return true end
-	local pixels = math.sqrt(size) * 1.6 / 2 ^ (MAX_ZOOM - level)
-	return pixels >= (building and MIN_BUILDING or level <= OVERVIEW and MIN_AREA_OVERVIEW or MIN_AREA)
+	return pixels(math.sqrt(size), level) >= (building and MIN_BUILDING or level <= OVERVIEW and MIN_AREA_OVERVIEW or MIN_AREA)
 end
 
 -- What the relations of a way say about it: the highest border, and the networks of the routes by their numbers.
@@ -329,13 +335,18 @@ local function write_layer()
 	end
 end
 
+-- For water, tunnel=culvert is even more common than tunnel=yes
+local function is_underground(item, level)
+	local tunnel = find("tunnel")
+	if item.layer ~= "waterway" then return tunnel == "1" end
+	if tunnel ~= "1" and tunnel ~= "culvert" and tunnel ~= "flooded" then return false end
+	return level == MAX_ZOOM or pixels(Length(), level) >= MIN_CULVERT
+end
+
 -- What is above or below other things
 local function write_height(item, level)
-	-- It is drawn in another way at all levels. For water, tunnel=culvert is even more common than tunnel=yes.
-	local tunnel = find("tunnel")
-	if tunnel == "1" or item.layer == "waterway" and (tunnel == "culvert" or tunnel == "flooded") then
-		AttributeBoolean("tunnel", true)
-	end
+	-- it is drawn in another way at all levels
+	if is_underground(item, level) then AttributeBoolean("tunnel", true) end
 	if level < MAX_ZOOM then return end
 	local bridge = find("bridge")
 	if bridge ~= "" and bridge ~= "0" then AttributeBoolean("bridge", true) end

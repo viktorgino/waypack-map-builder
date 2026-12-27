@@ -248,15 +248,16 @@ class Roads(unittest.TestCase):
         self.assertIn(always, tiles.tags("street_4", 8))
 
     def test_water_underground(self):
-        """Streams in a pipe are in a tunnel at all levels, but a road that is said to be a culvert isn't"""
+        """Streams in a pipe are in a tunnel, at the lower levels only if it is long. A road isn't in a culvert."""
         extract = Extract(54.10, -4.60)
         for tunnel in ("culvert", "yes", "flooded", "no", "building_passage"):
             extract.line(0.05, waterway="stream", name=tunnel, tunnel=tunnel)
         extract.line(0.05, highway="tertiary", name="road", tunnel="culvert")
+        extract.line(0.0003, waterway="stream", name="under a road", tunnel="culvert")  # 20 m
         tiles = Tiles("im", extract)
         for level in (14, 12, 10):
             found = {name for name, tags in tiles.by_name(level).items() if tags.get("tunnel")}
-            self.assertEqual({"culvert", "yes", "flooded"}, found)
+            self.assertEqual({"culvert", "yes", "flooded"} | ({"under a road"} if level == 14 else set()), found)
         self.assertEqual([{"type": "water_stream", "tunnel": True}, {"type": "water_stream"}], tiles.tags("water_stream", 8))
 
 

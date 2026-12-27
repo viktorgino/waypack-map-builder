@@ -137,6 +137,8 @@ OpenStreetMap has a place for this, the route relations, but in Great Britain ha
 
 An object gets the types of the rule that fits best, but whatever has `building=*` is a building as well. A garage that is mapped as a car park is there twice, as `poly_car_parking` and as `poly_building`.
 
+`tunnel` is for `tunnel=yes`, not for a passage through a building. Waterways in a culvert have it as well, but below level 14 only if it is long enough to be seen there, 25 m at level 12 and 100 m at level 10. Otherwise each river would be in pieces.
+
 ### Borders
 
 The borders of countries and states are the ways of their relations (`admin_level` 2, 3 and 4). Those at sea are left out, they have the tag `maritime=yes` or are the coastline.
