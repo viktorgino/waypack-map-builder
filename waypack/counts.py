@@ -13,6 +13,7 @@ from collections import Counter
 ENOUGH = 0.7  # of what the extract has. Some of it is outside of the region, twice there, or not good enough.
 FEWER, LARGER = 0.8, 1.2  # than in the earlier build
 FEW = 10  # so many can always be missing
+GONE = 3  # but if an attribute was there so often, some of it has to be left
 
 # Tags that are common everywhere, and the types that they have in the tiles of the last level
 IN_THE_TILES = {
@@ -149,8 +150,19 @@ def write(path, tiles, index, sizes):
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def compare_with_earlier(now, earlier):
-    """Both are what write() has written. Returns what is wrong, and how many numbers were compared."""
+def of_other_languages(attributes, names):
+    """How many names of towns there are in languages that nobody in the region speaks"""
+    return sum(max(levels.values()) for name, levels in attributes.items()
+               if name.startswith("place.name:") and name.removeprefix("place.") not in names)  # fmt: skip
+
+
+def compare_with_earlier(now, earlier, shown_names):
+    """
+    Both are what write() has written.
+
+    :param shown_names: the tags with names in the languages of the region
+    :return: what is wrong, and how many numbers were compared
+    """
     wrong, total = [], 0
 
     def compare(name, count, before):
@@ -162,9 +174,19 @@ def compare_with_earlier(now, earlier):
     for table, before in earlier["index"].items():
         compare(f"{table} in the index", now["index"].get(table, 0), before)
     # the first counts were written without them
-    for name, levels in earlier.get("attributes", {}).items():
+    attributes = earlier.get("attributes", {})
+    for name, levels in attributes.items():
         for level, before in levels.items():
             compare(f"{name} at level {level}", now["attributes"].get(name, {}).get(level, 0), before)
+        # Few buildings have a min_height, and few towns a name in Thai. Of the names all languages count together,
+        # because the only ones in one language can really be deleted by a mapper.
+        if not name.startswith("place.name:"):
+            total += 1
+            if name not in now["attributes"] and max(levels.values()) >= GONE:
+                wrong.append(f"{name} is gone, there were {max(levels.values())}")
+    if attributes:
+        count, before = (of_other_languages(table, shown_names) for table in (now["attributes"], attributes))
+        compare("names of towns in other languages", count, before)
     for kind, levels in earlier["tiles"].items():
         for level, (before, named) in levels.items():
             count = now["tiles"].get(kind, {}).get(level, (0, 0))

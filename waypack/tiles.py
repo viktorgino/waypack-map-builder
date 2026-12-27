@@ -15,7 +15,7 @@ from pathlib import Path
 
 import shapely
 
-from waypack import pmtiles, regions
+from waypack import pmtiles, regions, vector_tile
 from waypack.projection import tile_box
 from waypack.sea import PIECE_LEVEL
 
@@ -91,6 +91,22 @@ def useful_tiles(archive, outline):
                 yield tile, content
 
 
+def described_layers(archive):
+    """
+    The list of layers for tools that make their style from it. Tilemaker only says where its own layers are, and the ones
+    without a number are only at the last level.
+    """
+    layers = {layer["id"]: layer for layer in archive.metadata["vector_layers"]}
+    first = {}
+    for entry in archive.entries:  # the lowest levels come first
+        level = pmtiles.tile_zxy(entry.tile)[0]
+        if level in LEVELS and first.keys() != layers.keys():
+            for name in vector_tile.layers(archive.tile(entry)):
+                first.setdefault(name, level)
+    # a small region can have no water at all
+    return [layers[name] | {"minzoom": first[name], "maxzoom": LEVELS[0]} for name in LAYERS if name in first]
+
+
 def main(region_id, extract, sea, sea_in_pieces, work, result):
     region = regions.find(region_id)
     work = Path(work)
@@ -125,7 +141,7 @@ def main(region_id, extract, sea, sea_in_pieces, work, result):
         "attribution": ATTRIBUTION,
         "version": "1.0",
         "type": "baselayer",
-        "vector_layers": sorted(archive.metadata["vector_layers"], key=lambda entry: LAYERS.index(entry["id"])),
+        "vector_layers": described_layers(archive),
     }
     tiles = useful_tiles(archive, region.outline())
     pmtiles.write(result, tiles, metadata, bounds, (LEVELS[-1], LEVELS[0]))

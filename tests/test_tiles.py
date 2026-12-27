@@ -32,22 +32,24 @@ class Extract:
         self._nodes.append(f'<node id="{self._last}" version="1" lat="{lat}" lon="{lng}">{self._tags(tags or {})}</node>')
         return self._last
 
-    def _way(self, nodes, tags):
+    def way(self, nodes, tags):
         text = "".join(f'<nd ref="{node}"/>' for node in nodes)
         self._ways.append(f'<way id="{len(self._ways) + 1}" version="1">{text}{self._tags(tags)}</way>')
         return len(self._ways)
 
     def line(self, length=0.01, **tags):
-        return self._way([self.node(), self.node(right=length)], {k.replace("__", ":"): v for k, v in tags.items()})
+        return self.way([self.node(), self.node(right=length)], {k.replace("__", ":"): v for k, v in tags.items()})
 
     def area(self, **tags):
         corners = [self.node(), self.node(right=2e-4), self.node(up=2e-4, right=2e-4), self.node(up=2e-4)]
-        return self._way([*corners, corners[0]], {k.replace("__", ":"): v for k, v in tags.items()})
+        return self.way([*corners, corners[0]], {k.replace("__", ":"): v for k, v in tags.items()})
 
-    def relation(self, ways, **tags):
-        members = "".join(f'<member type="way" ref="{way}" role=""/>' for way in ways)
+    def relation(self, ways, relations=(), **tags):
+        members = "".join(f'<member type="{kind}" ref="{member}" role=""/>'
+                          for kind, ids in (("way", ways), ("relation", relations)) for member in ids)  # fmt: skip
         number = len(self._relations) + 1
         self._relations.append(f'<relation id="{number}" version="1">{members}{self._tags(tags)}</relation>')
+        return number
 
     def write(self, path):
         text = "\n".join(['<osm version="0.6">', *self._nodes, *self._ways, *self._relations, "</osm>"])
@@ -72,6 +74,7 @@ class Tiles:
             with open(os.devnull, "w") as nothing, redirect_stdout(nothing), mock.patch.object(tiles, "PROFILE", profile):
                 tiles.main(region, folder / "extract.osm.pbf", sea, sea, folder, folder / "tiles.pmtiles")
             archive = pmtiles.Archive(folder / "tiles.pmtiles")
+            self.layers = {layer["id"]: (layer["minzoom"], layer["maxzoom"]) for layer in archive.metadata["vector_layers"]}
             self.features = [(pmtiles.tile_zxy(entry.tile), feature)
                              for entry in archive.entries for feature in vector_tile.features(archive.tile(entry))]  # fmt: skip
         for _, feature in self.features:
@@ -109,6 +112,11 @@ class Profile(unittest.TestCase):
         extract.relation([both, untagged, water], type="boundary", boundary="administrative", admin_level="4")
         extract.relation([county], type="boundary", boundary="administrative", admin_level="6")
         extract.relation([alone], type="boundary", boundary="maritime", admin_level="2")
+        # a district that is an area of the country, and a member of its relation
+        outline = [extract.node(), extract.node(right=0.016), extract.node(up=0.016, right=0.016), extract.node(up=0.016)]
+        district = extract.relation([extract.way([*outline, outline[0]], {})], type="multipolygon", place="village",
+                                    boundary="administrative", admin_level="8")  # fmt: skip
+        extract.relation([], [district], type="boundary", **border)
         cls.tiles = Tiles("im", extract)
 
     def test_borders(self):
@@ -132,6 +140,19 @@ class Profile(unittest.TestCase):
                          self.tiles.tags("street_4"))  # fmt: skip
         # no names at the levels where levels.txt has none
         self.assertEqual([{"type": "street_4_city"}], self.tiles.tags("street_4", 8))
+
+
+class Layers(unittest.TestCase):
+    def test_levels(self):
+        """The file says from which level on it has something in each layer"""
+        extract = Extract(54.10, -4.60)
+        extract.node({"place": "village", "name": "Testham"})
+        extract.node({"addr:housenumber": "1"})
+        extract.line(0.05, highway="primary")
+        extract.line(0.05, waterway="stream")
+        extract.area(building="yes")
+        self.assertEqual({"building": (12, 14), "waterway": (8, 14), "street": (2, 14), "place": (8, 14),
+                          "housenumber": (14, 14)}, Tiles("im", extract).layers)  # fmt: skip
 
 
 class Roads(unittest.TestCase):
@@ -189,6 +210,17 @@ class Roads(unittest.TestCase):
         self.assertEqual([("D 7", "XX:any"), ("D 7;D 8", None)],
                          self.numbers("im", (54.10, -4.60), [("trunk", "D 7"), ("trunk", "D 7;D 8")], ""))  # fmt: skip
 
+    def test_routes_that_contradict_each_other(self):
+        """The order of the relations doesn't decide, there is no network then"""
+        extract = Extract(54.10, -4.60)
+        for name, networks in (("both", "AB"), ("turned", "BA"), ("three", "ABA"), ("twice", "AA")):
+            way = extract.line(highway="trunk", name=name, ref="7")
+            for network in networks:
+                extract.relation([way], type="route", route="road", ref="7", network=network)
+        found = Tiles("im", extract, "").by_name()
+        self.assertEqual({"both": None, "turned": None, "three": None, "twice": "A"},
+                         {name: tags.get("network") for name, tags in found.items()})  # fmt: skip
+
     def test_other_facts(self):
         """At level 14 only, except for the number and what is underground"""
         extract = Extract(54.10, -4.60)
@@ -214,6 +246,19 @@ class Roads(unittest.TestCase):
         self.assertEqual(numbers, tiles.by_name(12)["All"])
         self.assertIn(numbers, tiles.tags("street_4", 10))
         self.assertIn(always, tiles.tags("street_4", 8))
+
+    def test_water_underground(self):
+        """Streams in a pipe are in a tunnel, at the lower levels only if it is long. A road isn't in a culvert."""
+        extract = Extract(54.10, -4.60)
+        for tunnel in ("culvert", "yes", "flooded", "no", "building_passage"):
+            extract.line(0.05, waterway="stream", name=tunnel, tunnel=tunnel)
+        extract.line(0.05, highway="tertiary", name="road", tunnel="culvert")
+        extract.line(0.0003, waterway="stream", name="under a road", tunnel="culvert")  # 20 m
+        tiles = Tiles("im", extract)
+        for level in (14, 12, 10):
+            found = {name for name, tags in tiles.by_name(level).items() if tags.get("tunnel")}
+            self.assertEqual({"culvert", "yes", "flooded"} | ({"under a road"} if level == 14 else set()), found)
+        self.assertEqual([{"type": "water_stream", "tunnel": True}, {"type": "water_stream"}], tiles.tags("water_stream", 8))
 
 
 class Buildings(unittest.TestCase):
@@ -249,6 +294,25 @@ class Buildings(unittest.TestCase):
         order = lambda tags: sorted(map(str, tags.items()))  # noqa: E731
         different = [tags for i, tags in enumerate(expected) if tags not in expected[:i]]
         self.assertEqual(sorted(different, key=order), sorted(found, key=order))
+
+    def test_other_things_that_are_buildings(self):
+        """They are there as both, because the rules only find what fits best"""
+        def found(**tags):
+            extract = Extract(54.10, -4.60)
+            extract.area(**tags)
+            return [tags for tags in Tiles("im", extract).tags("") if not tags["type"].startswith("poi_")]
+
+        building = {"type": "poly_building", "levels": 4}
+        self.assertEqual([{"type": "poly_building", "building": "garage"}, {"type": "poly_car_parking"}],
+                         found(amenity="parking", building="garage"))  # fmt: skip
+        self.assertEqual([building, {"type": "poly_attraction"}],
+                         found(tourism="attraction", building="yes", building__levels="4"))  # fmt: skip
+        self.assertEqual([building, {"type": "house_number_interpolation_even"}],
+                         found(addr__interpolation="even", building="yes", building__levels="4"))  # fmt: skip
+        self.assertEqual([{"type": "poly_car_parking"}], found(amenity="parking", building="no"))
+        self.assertEqual([{"type": "poly_car_parking"}], found(amenity="parking"))
+        # it is a building by both of its tags, but only one
+        self.assertEqual([{"type": "poly_building"}], found(amenity="place_of_worship", building="yes"))
 
 
 if __name__ == "__main__":

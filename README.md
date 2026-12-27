@@ -120,7 +120,7 @@ The result is the same as from a single computer. All of them need the same vers
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
 3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, roads and what kind of number they have, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
-4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
+4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, if a rare attribute like `min_height` is gone completely, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
 
 ## How it works
 
@@ -137,7 +137,7 @@ The result is the same as from a single computer. All of them need the same vers
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
 | `check_package` | Checks the files like an app has to do before it opens them |
-| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, opening hours, how much there is of everything, the size |
+| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, borders, opening hours, how much there is of everything, the size |
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different. Towns and cities also have the names in the other languages of Navit, `languages.txt`.
 
@@ -145,15 +145,21 @@ What is on the map is decided in `profile/`: `rules.txt` says which tags become 
 
 For a shield, a map has to know more than the number: the A470 in Wales has a green one, the A4061 a white one. So each street with a `ref` also has a `network`, like `gb:primary-route` or `gb:a-road`. With several numbers it has several networks in the same order, `A483;A5` and `gb:primary-route;gb:primary-route`. **It says what the road is, not which colours its shield has,** the app decides that.
 
-OpenStreetMap has a place for this, the route relations, but in Great Britain hardly any of them says it: of 10,499 parts of white A roads in Wales not a single one. The class of the road and the form of the number do. How, is different in each country, so `profile/networks.txt` has the rules for each one. If no rule fits there is no network, for example on slip roads with an A number, where about 5 % would be wrong. For a country without rules the network of the route relation is used, if there is one.
+OpenStreetMap has a place for this, the route relations, but in Great Britain hardly any of them says it: of 10,499 parts of white A roads in Wales not a single one. The class of the road and the form of the number do. How, is different in each country, so `profile/networks.txt` has the rules for each one. If no rule fits there is no network, for example on slip roads with an A number, where about 5 % would be wrong. For a country without rules the network of the route relation is used, if there is one and no other relation with the same number contradicts it.
 
 ### Buildings, limits and lanes
 
 `height`, `min_height`, `levels`, `min_level`, `maxspeed` (always km/h) and `lanes` are only there if OpenStreetMap has them in a form that can be read in one way only: `30 ft`, `6'6"`, `10,5` and `20 mph` are converted, `approx 10`, `10-12`, `1,200`, a building of 2,000 m or a limit of 400 are left out. `building` is one of five words for buildings without a height, see `profile/buildings.txt`.
 
+An object gets the types of the rule that fits best, but whatever has `building=*` is a building as well. A garage that is mapped as a car park is there twice, as `poly_car_parking` and as `poly_building`.
+
+`tunnel` is for `tunnel=yes`, not for a passage through a building. Waterways in a culvert have it as well, but below level 14 only if it is long enough to be seen there, 25 m at level 12 and 100 m at level 10. Otherwise each river would be in pieces.
+
 ### Borders
 
 The borders of countries and states are the ways of their relations (`admin_level` 2, 3 and 4). Those at sea are left out, they have the tag `maritime=yes` or are the coastline.
+
+**The relations have to be of `type=boundary`.** Tilemaker says nothing about the members of those with `type=multipolygon`, so a country that is mapped like that would have no border. `check_content` looks for up to 500 borders of the data on the map and stops then. The best way out is to correct the relation in OpenStreetMap.
 
 ### Opening hours
 
