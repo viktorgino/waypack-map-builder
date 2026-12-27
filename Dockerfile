@@ -15,7 +15,7 @@ RUN rm -f /etc/apt/sources.list.d/* && printf '%s\n' \
 FROM base AS tilemaker
 RUN apt-get update && apt-get install -y ca-certificates curl g++ cmake make liblua5.1-0-dev libsqlite3-dev libshp-dev \
     libboost-program-options-dev libboost-filesystem-dev libboost-system-dev rapidjson-dev
-RUN curl -fsSL --retry 10 -o /tmp/tilemaker.tar.gz https://github.com/systemed/tilemaker/archive/refs/tags/v3.2.0.tar.gz \
+RUN curl -fsSL --retry 8 --retry-all-errors -o /tmp/tilemaker.tar.gz https://github.com/systemed/tilemaker/archive/refs/tags/v3.2.0.tar.gz \
  && echo '7f8a49412e6e0fbe8d9230ccf8ec8a9be442c9d765d4bd6a63465ca82c087f75  /tmp/tilemaker.tar.gz' | sha256sum -c \
  && mkdir /src && tar -xzf /tmp/tilemaker.tar.gz -C /src --strip-components=1
 # one compiler at a time needs about 2 GB of memory
@@ -28,7 +28,7 @@ RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release && cmake --build /build -
 FROM base AS valhalla
 RUN apt-get update && apt-get install -y ca-certificates curl unzip
 RUN W=pyvalhalla-3.9.3-cp312-abi3-manylinux_2_28_x86_64.whl \
- && curl -fsSL --retry 10 -o /tmp/$W https://files.pythonhosted.org/packages/33/04/1ac26dad7a2933684b03a7569ad519777eeb1742c1942eba76144504d5a8/$W \
+ && curl -fsSL --retry 8 --retry-all-errors -o /tmp/$W https://files.pythonhosted.org/packages/33/04/1ac26dad7a2933684b03a7569ad519777eeb1742c1942eba76144504d5a8/$W \
  && echo "3b9aea5b8035ca5a5cb3073f8ca36a85402ec6cc6b629e47f3f1e7bc5a4d7873  /tmp/$W" | sha256sum -c \
  && mkdir /opt/valhalla && unzip -q /tmp/$W -d /opt/valhalla && chmod +x /opt/valhalla/valhalla/bin/*
 

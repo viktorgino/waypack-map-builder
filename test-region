@@ -21,8 +21,10 @@ export SOURCE_DATE_EPOCH=1767302490
 mkdir -p "$here/cache"
 if [ ! -f "$here/cache/$extract" ]; then
     echo "Loading $extract"
-    curl --fail --silent --show-error --location --retry 5 --output "$here/cache/$extract.part" \
-        "https://download.geofabrik.de/europe/$extract"
+    # The pause gets longer each time, all of them are about four minutes. Without --retry-all-errors curl gives up at
+    # once if the server doesn't accept a connection for a moment.
+    curl --fail --silent --show-error --location --retry 8 --retry-all-errors \
+        --output "$here/cache/$extract.part" "https://download.geofabrik.de/europe/$extract"
     mv "$here/cache/$extract.part" "$here/cache/$extract"
 fi
 echo "$checksum  $here/cache/$extract" | sha256sum --check --quiet ||
