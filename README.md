@@ -125,7 +125,7 @@ What is on the map is decided in `profile/`: `rules.txt` says which tags become 
 
 ### Opening hours
 
-OpenStreetMap has opening hours as a text like `Mo-Fr 09:00-17:00; Dec 25 off`, and mappers write it in thousands of ways. An app on a small device shouldn't have to understand all of them, so `hours` turns each text into the open minutes of a week, with seasons if there are any. [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) reads the texts. The 110,000 of them in England take about 10 seconds.
+OpenStreetMap has opening hours as a text like `Mo-Fr 09:00-17:00; Dec 25 off`, and mappers write it in thousands of ways. An app on a small device shouldn't have to understand all of them, so `hours` turns each text into the open minutes of a week, with seasons if there are any. [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) reads the texts. The 110,000 of them in England take less than half a minute.
 
 **It never guesses.** An app says "closed" or "open until 17:00" because of this, so there are three results:
 
@@ -133,7 +133,9 @@ OpenStreetMap has opening hours as a text like `Mo-Fr 09:00-17:00; Dec 25 off`, 
 | --- | --- |
 | Exact | Days, times, over midnight, seasons, single days of each year, always open |
 | With `!`, on some days it may differ | Public and school holidays, "the first Saturday of the month", Easter, days of a certain year, "ring the bell" |
-| None, only the text is shown | Sunrise and sunset, `17:00+`, "by appointment", days without times, `09:00-05:00` for a shop, two rules that contradict each other, and what isn't understood |
+| None, only the text is shown | Sunrise and sunset, `17:00+`, "by appointment", days without times also if they say `open`, `09:00-05:00` for an office, two rules that contradict each other like `Mo-Sa 09:00-17:30, Sa 09:00-12:30`, and what isn't understood |
+
+Easter, and closures like `2026 Dec 24-2027 Jan 04 off`, are in the hours as they are in the year after the date of the data. Small shops are often open after midnight, so `09:00-02:00` is believed for them like for a bar, but not for a supermarket or a bank.
 
 The log of `index` says how many places have which result. `share` in `checks.json` is the least that have to be evaluated.
 

@@ -39,12 +39,18 @@ VALUES = {
     "Mo-Fr 09:00-17:00; Dec 25-26 off": WORK + "|1225-1226:",
     "Apr-Sep Mo 10:00-16:00": "0401-0930:600-960",
     "Nov-Feb Mo 10:00-16:00": "1101-0229:600-960",
-    "Mo 10:00-16:00; Dec 24-Jan 02 off": "600-960|1224-0102:",
-    "Oct-Mar Mo 10:00-16:00; Apr-Sep Mo 09:00-18:00": "600-960|0401-0930:540-1080",
     # until the end of the winter, also in a leap year
     "Nov 01-Feb 28 Mo 10:00-16:00; Mar 01-Oct 31 Mo 09:00-17:00": "540-1020|1101-0229:600-960",
+    # day and night, there is nothing else in the text
+    "open": "0-10080",
+    "open; Aug 12-Oct 20 off": "0-10080|0812-1020:",
+    "Mo 10:00-16:00; Dec 24-Jan 02 off": "600-960|1224-0102:",
+    "Oct-Mar Mo 10:00-16:00; Apr-Sep Mo 09:00-18:00": "600-960|0401-0930:540-1080",
     "off": "0101-1231:",
     # a rule that says the same as the others changes nothing
+    "Mo-Fr 09:00-17:00 || off": WORK,
+    "Mo-Fr 09:00-17:00, Fr 09:00-18:00": "540-1020,1980-2460,3420-3900,4860-5340,6300-6840",
+    "Sa,Su 00:00-00:00; Fr 18:00-00:00": "6840-10080",
     "Mo-Su,PH 09:00-10:00": "540-600,1980-2040,3420-3480,4860-4920,6300-6360,7740-7800,9180-9240",
 }
 # A part is left out, and the "!" says so
@@ -52,6 +58,11 @@ DIFFERS = {
     "Mo-Fr 09:00-17:00; PH off": WORK,
     "PH,Mo-Fr 09:00-17:00": WORK,
     "Mo-Fr 09:00-17:00; SH off": WORK,
+    # the later rule replaces the one for the holidays, but nobody means that
+    "PH off; Mo-Fr 09:00-17:00": WORK,
+    "Sa,PH off; Mo-Fr 09:00-17:00": WORK,
+    "Mo-Fr 09:00-17:00, PH 10:00-12:00": WORK,
+    "Mo-Fr 09:00-17:00; Sa off \"by appointment\"": WORK,
     "Mo-Fr 09:00-17:00; Sa[1] 10:00-12:00": WORK,
     "Mo-Fr 09:00-17:00; week 10 off": WORK,
     "Mo-Fr 09:00-17:00; easter -2 days off": WORK + "|0326-0326:",
@@ -62,8 +73,11 @@ DIFFERS = {
     "Mo-Fr 09:00-17:00; 2026 Dec 01-2027 Jun 30 off": "0701-1225:" + WORK,
     "Mo 09:00-17:00; 2026 Dec 28 09:00-12:00": "540-1020|1228-1228:540-720,1980-2160,3420-3600,4860-5040,6300-6480,"
     "7740-7920,9180-9360",
+    "closed \"for some weeks\"": "0101-1231:",
     "Mo-Fr 09:00-17:00; Sa 10:00-12:00 \"by appointment\"": WORK,
     "Mo-Fr 09:00-17:00 open \"ring the bell\"": WORK,
+    "Mo-Fr 09:00-17:00 open, Mo-Fr 10:00-12:00 open \"kitchen\"": WORK,
+    "Mo-Fr 09:00-17:00; Sa open \"by appointment\"": WORK,
     "Mo-Fr 09:00-17:00 || \"by appointment\"": WORK,
     "Mo-Fr 09:00-17:00+": WORK,
     # the comment is only about the first half hour
@@ -76,14 +90,20 @@ NOTHING = {
     "\"by appointment\"": "comment",
     "Mo-Fr 09:00-17:00 \"by appointment\"": "comment",
     "unknown": "comment",
+    "Mo-Su open \"by appointment\"": "comment",
     "Mo-Su 10:00-sunset": "sun",
     "sunrise-sunset": "sun",
     "Mo-Su 17:00+": "open end",
     "Mo-Sa 09:00-17:00; Su 10:00+": "open end",
     "Mo-Fr": "no times",
+    "Mo-Sa 09:00-18:00, We open": "no times",
+    "Mo-Fr open; Sa,Su off": "no times",
+    "Apr-Sep Mo-Su 09:00-18:00; Oct-Mar open": "no times",
     "Mo 09:00": "points in time",
     "Mo-Sa 08:00-16:00/02:00": "points in time",
+    "Mo-We 08:00-15:00; Th 08:00": "points in time",
     "Sa[1] 10:00-12:00": "only some days",
+    "Mo-Su 10:00-17:00; week 44-12 off": "only some days",
     "2027 Apr 01-2027 Sep 30 Mo-Su 10:00-17:00": "only some days",
     # the first Saturday of each of these months, not each day until the first Saturday of December
     "Apr-Dec Sa[1] 12:00-17:30": "only some days",
@@ -95,11 +115,21 @@ NOTHING = {
     "Apr-Sep Mo-Fr 10:00-18:00; Sa 10:00-16:00": "contradiction",
     "Fr 18:00-02:00; Sa 00:00-02:00 off": "contradiction",
     "24/7; 20:00-06:00 off": "contradiction",
+    # the comma adds something, but the time of Saturday is shorter
+    "Mo-Sa 09:00-17:30, Sa 09:00-12:30": "contradiction",
+    "Mo-Fr 09:00-12:00,14:00-17:00, We 09:00-12:00": "contradiction",
+    # closed at all other times, or never open
+    "Mo-Fr 08:30-17:30; Sa 09:00-12:00; closed": "contradiction",
+    "Mo-Su 08:00-17:30; Mo-Su off \"winter\"": "contradiction",
+    # it is closed on Sunday
+    "Mo-Sa 09:00-17:00; Su 00:00-00:00": "contradiction",
     # the last rule would replace the one before, and Tuesday would be closed
     "Mo-We 10:00-24:00; Tu-Th 00:00-00:30": "contradiction",
     # 9 to 5 with the wrong clock
     "Mo-Fr 09:00-05:00": "12-hour clock",
     "Mo-Su 12:00-10:30": "12-hour clock",
+    "Mo-Fr 09:00-13:00,14:00-05:00": "12-hour clock",
+    "Mo-Sa 17:00-09:00; Su 11:00-15:00": "12-hour clock",
     "Feb 30 off": "no such day",
     "Mar Sa[48]-Nov Su[1] 10:00-24:00": "no such day",
     "Open Monday until late": "not understood",

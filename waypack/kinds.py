@@ -20,13 +20,14 @@ RAILWAY_LINE = {"narrow_gauge", "funicular", "tram", "light_rail", "preserved"}
 GONE = {"no", "vacant", "disused", "abandoned", "closed", "empty", "none"}
 UNNAMED = {"amenity=fuel", "amenity=charging_station", "amenity=parking", "amenity=toilets"}
 
-# Many of these are open after midnight. For other places "09:00-05:00" is a mistake, somebody meant 17:00.
+# Many of these are open after midnight, also small shops. For other places "09:00-05:00" is a mistake, somebody meant
+# 17:00.
 UNTIL_LATE = {f"{key}={value}" for key, values in {
     "amenity": ("bar", "biergarten", "casino", "charging_station", "cinema", "fast_food", "food_court", "gambling",
                 "hookah_lounge", "ice_cream", "nightclub", "parking", "parking_entrance", "pub", "restaurant",
                 "stripclub", "theatre", "toilets"),
     "leisure": ("adult_gaming_centre", "amusement_arcade", "bowling_alley", "miniature_golf"),
-    "shop": ("alcohol", "convenience", "supermarket"),
+    "shop": ("alcohol", "convenience"),
 }.items() for value in values}  # fmt: skip
 
 

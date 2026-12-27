@@ -76,11 +76,22 @@ class Rule:
         self.times = [(0, DAY)]  # minutes since midnight, only the ones that are sure
         self.all_day = True
         self.state = "open"  # or "closed" or "unknown"
+        self.has_comment = False
+        self.is_word = False  # it only says "open", without days of the week, times or a comment
         self.why = None  # why its times aren't sure
         self.differs = False  # something of it isn't said by the value
 
     def take_days_of(self, other):
         self.dates, self.days, self.parts = other.dates, other.days, other.parts
+
+    def is_for_normal_days(self):
+        return any(not needed for _, needed in self.days)
+
+    def is_only_for(self, date, weekday, case):
+        """Whether it is for this day because some conditions are fulfilled"""
+        return (self.dates is None or date in self.dates) and any(
+            weekday in days and needed and needed <= case for days, needed in self.days
+        )
 
     def is_for(self, date, weekday, fulfilled):
         return (self.dates is None or date in self.dates) and any(
@@ -358,20 +369,20 @@ def read_rule(kind, text, today):
         rule.differs |= dates.moves
     if reader.take(r"week (\d\d)(?:-(\d\d))?(?:/(\d+))?((?:,\d\d(?:-\d\d)?(?:/\d+)?)*) ?"):
         first, last, step, more = reader.last.groups()
-        # the weeks of a list are only counted roughly
-        count = (int(last or first) - int(first) + 1) / max(int(step or 1), 1) + 53 * bool(more)
+        # "44-12" goes over New Year. The weeks of a list are only counted roughly.
+        count = ((int(last or first) - int(first)) % 53 + 1) / max(int(step or 1), 1) + 53 * bool(more)
         condition = f"week {text}", count / 52
     has_days = rule.dates is not None or condition is not None
     if reader.take("\1:"):
         rule.state, rule.why = "unknown", "comment"  # "summer": it doesn't say when that is
     reader.take(": ?")
-    if reader.take(f"(?={'|'.join(DAYS)}|PH|SH)"):
+    has_weekdays = bool(reader.take(f"(?={'|'.join(DAYS)}|PH|SH)"))
+    if has_weekdays:
         read_days(reader, rule)
-        has_days = True
     if reader.take(r"(?=[\d(]|dawn|sun|dusk)"):
         read_times(reader, rule)
     state = reader.last[1] if reader.take("(open|closed|off|unknown) ?") else None
-    comment = reader.take("\1")
+    comment = rule.has_comment = bool(reader.take("\1"))
     if reader.at != len(text):
         raise Unclear("not understood")
     if state in ("closed", "off"):
@@ -386,17 +397,16 @@ def read_rule(kind, text, today):
     if condition:
         rule.parts |= [condition]
         rule.days = [(days, others | {condition[0]}) for days, others in rule.days]
-    if state in ("closed", "off"):
-        pass  # what the comment says isn't in the value
-    elif state == "unknown" or comment and not state:
+    if state == "unknown" or comment and not state or state == "open" and comment and rule.all_day and not always:
         rule.state, rule.why = "unknown", "comment"
-    elif state == "open":
+    elif state:
         # what the comment says isn't in the value
-        rule.differs |= bool(comment)
-    elif rule.all_day and not always:
-        # "Mo-Fr" would be day and night, but nearly nobody means that
+        rule.differs |= comment
+        rule.is_word = state == "open" and rule.all_day and not always and not has_weekdays
+    if rule.state == "open" and rule.all_day and not always and not rule.is_word:
+        # "Mo-Fr" or "Mo-Fr open" would be day and night, but nearly nobody means that
         rule.times, rule.why = [], rule.why or "no times"
-    return rule, has_days
+    return rule, has_days or has_weekdays
 
 
 def read_rules(text, today):
@@ -411,6 +421,11 @@ def read_rules(text, today):
             # 'Mo-Fr 09:00-12:00, 14:00-16:00 "by appointment"' doesn't mean that it is open on Sunday afternoon
             rule.take_days_of(rules[-1])
         rules.append(rule)
+    if any(rule.state == "open" and rule.times and not rule.all_day for rule in rules):
+        # "Oct-Mar 10:00-16:00; Apr-Sep open" isn't about the nights either
+        for rule in rules:
+            if rule.is_word:
+                rule.times, rule.why = [], "no times"
     return rules
 
 
@@ -434,6 +449,7 @@ class Day:
         self.why = None  # why they aren't known
         self.is_closed = False  # a rule says so
         self.differs = False  # something was left out
+        self.is_unclear = False  # a further rule says less than one before it
         for rule in rules:
             if rule.is_for(date, weekday, fulfilled):
                 self._add(rule)
@@ -441,7 +457,10 @@ class Day:
 
     def _add(self, rule):
         if rule.state == "closed":
-            if rule.all_day:
+            if rule.kind == "||":
+                # "Mo-Fr 09:00-17:00 || off" is closed when nothing else is said
+                self.is_closed |= not (self.times or self.why)
+            elif rule.all_day:
                 self.times, self.why, self.is_closed = [], None, True
             else:
                 self.times, self.why = without(self.times, rule.times), rule.why or self.why
@@ -464,7 +483,12 @@ class Day:
         self.differs |= rule.differs
 
     def _open(self, rule):
-        self.times += without(rule.times, self.times)
+        added = without(rule.times, self.times)
+        if rule.kind == "," and added != rule.times and without(self.times, rule.times):
+            # "Mo-Sa 09:00-17:30, Sa 09:00-12:30": the comma adds something to the time before, but whoever writes this
+            # means that it is shorter on Saturday. It is another thing if a comment says what the second time is.
+            self.is_unclear |= not rule.has_comment
+        self.times += added
         if self.why == "comment" and rule.times and not rule.why:
             self.why = None  # 'Su 10:30-11:00 "only for looking", 11:00-17:00', the comment is only left out
         self.why = self.why or rule.why
@@ -485,7 +509,7 @@ def join(ranges):
         ret = [[0, WEEK]]
     if len(ret) > MAX_RANGES:
         raise Unclear("too long")
-    return ",".join(f"{begin}-{end}" for begin, end in ret)
+    return ret
 
 
 def seasons_of(weeks):
@@ -513,16 +537,19 @@ def seasons_of(weeks):
 
 def has_12_hour_clock(rules, until_late):
     """
-    "09:00-05:00" is a shop that closes at 17:00, but for a bar it can be true. "12:00-10:30" is never true.
+    "09:00-05:00" is a shop that closes at 17:00, but for a bar it can be true. "12:00-10:30" is never true, and
+    "17:00-09:00" is only true for few places. Most of them open at 9:00.
 
     :param until_late: whether it is a kind of place that is often open after midnight
     """
-    for rule in rules:
-        for begin, end in rule.times:
-            if end > DAY and end - DAY // 2 > begin:  # with 12 hours less it would make sense as well
-                closes = end - DAY
-                if closes > LATEST and end - begin >= 17 * 60 or begin <= 13 * 60 and closes >= 60 and not until_late:
-                    return True
+    for begin, end in (time for rule in rules if rule.state != "closed" for time in rule.times):
+        closes = end - DAY
+        makes_sense = end - DAY // 2 > begin  # with 12 hours less
+        if until_late:
+            if closes > LATEST and makes_sense and end - begin >= 17 * 60:
+                return True
+        elif closes > LATEST or closes >= 60 and makes_sense:
+            return True
     return False
 
 
@@ -535,7 +562,7 @@ def has_forgotten_season(rules):
     for rule in rules:
         if rule.kind != "||":
             has_dates |= rule.dates is not None
-            if has_dates and rule.dates is None and rule.state == "open" and any(not needed for _, needed in rule.days):
+            if has_dates and rule.dates is None and rule.state == "open" and rule.is_for_normal_days():
                 return True
     return False
 
@@ -557,7 +584,20 @@ def has_lost_night(rules, late):
     return False
 
 
-def value_of(rules, until_late):
+def without_later(rules, date, weekday, case):
+    """
+    "PH off; Mo-Fr 09:00-17:00": the second rule replaces the first one, but it isn't what the mapper means.
+
+    :param case: conditions that are fulfilled on some days, like PH
+    :return: the rules without the ones for normal days that are after the last one for this case
+    """
+    last = max((i for i, rule in enumerate(rules) if rule.is_only_for(date, weekday, case)), default=len(rules))
+    # a few days of the year, like Christmas, count more than any holiday
+    return [rule for i, rule in enumerate(rules) if i <= last or rule.dates and len(rule.dates) <= 31]
+
+
+def value_of(rules, until_late, has_zeros=False):
+    """:param has_zeros: whether "00:00-00:00" is written somewhere"""
     count = len(rules)
     rules = [rule for rule in rules if rule.dates != set()]  # without the ones for years that are over
     if len(rules) < count and all(rule.state == "closed" for rule in rules):
@@ -579,15 +619,19 @@ def value_of(rules, until_late):
         if rule.dates is not None:
             borders |= {day for day in range(1, len(YEAR_DAYS)) if (day in rule.dates) != (day - 1 in rule.dates)}
 
-    weeks, known, unknown, is_closed, differs = [], 0, Counter(), True, False
+    weeks, known, unknown, differs = [], 0, Counter(), False
     for begin, end in itertools.pairwise(sorted(borders)):
         ranges = []
         for weekday in range(7):
             day = Day(rules, begin, weekday)
+            if day.is_unclear:
+                raise Unclear("contradiction")
             why, differs = day.why, differs or day.differs
             for case in cases:
-                other = Day(rules, begin, weekday, case)
-                if (other.times, other.why) != (day.times, day.why):
+                others = [
+                    Day(some, begin, weekday, case) for some in (rules, without_later(rules, begin, weekday, case))
+                ]
+                if any((other.times, other.why) != (day.times, day.why) or other.is_unclear for other in others):
                     differs = True
                     if min(parts[condition] for condition in case) > SOME:
                         why = "only some days"
@@ -596,18 +640,40 @@ def value_of(rules, until_late):
             elif day.times:
                 known += end - begin
                 ranges += [((weekday * DAY + a) % WEEK, b - a) for a, b in day.times]
-            is_closed &= day.is_closed
-        weeks.append((begin, end, join([(begin, begin + length) for begin, length in ranges])))
+        ranges = join([(begin, begin + length) for begin, length in ranges])
+        if has_zeros and any(a % DAY == 0 and b - a in (DAY, 2 * DAY) for a, b in ranges):
+            # "Mo-Sa 09:00-17:00; Su 00:00-00:00" is closed on Sunday
+            raise Unclear("contradiction")
+        weeks.append((begin, end, ",".join(f"{a}-{b}" for a, b in ranges)))
     days = known + unknown.total()
     if unknown.total() > SOME * days or sum(unknown[why] for why in OPEN_FOR_SURE) > FEW * days:
         raise Unclear(unknown.most_common(1)[0][0])
-    if not known and (differs or not is_closed):
-        raise Unclear("only some days")
+    if not known:
+        if any(rule.state == "open" and rule.times and rule.is_for_normal_days() for rule in rules):
+            # "Mo-Fr 09:00-17:00; Sa 09:00-12:00; off": the last rule is for the other times, but it replaces all
+            raise Unclear("contradiction")
+        if not is_closed(rules):
+            raise Unclear("only some days")
     seasons = seasons_of(weeks)
     ret = "|".join(seasons) + "!" * bool(differs or unknown)
     if len(ret) > MAX_VALUE or len(seasons) > MAX_SEASONS:
         raise Unclear("too long")
     return ret
+
+
+def is_closed(rules):
+    """Whether a place is closed on all days"""
+    return all(rule.state == "closed" for rule in rules) and all(
+        Day(rules, date, weekday).is_closed for date in range(len(YEAR_DAYS)) for weekday in range(7)
+    )
+
+
+ZEROS = re.compile(r"(?<!\d)0?0:00 ?- ?0?0:00(?!\d)")
+
+
+def evaluate_rules(text, normalized, today, until_late):
+    """:param normalized: what KOpeningHours has made of the text. It writes 00:00-24:00 instead of 00:00-00:00."""
+    return value_of(read_rules(normalized, today), until_late, bool(ZEROS.search(text)))
 
 
 def make_evaluator(today):
@@ -626,7 +692,7 @@ def make_evaluator(today):
             raise Unclear("points in time")
         if result not in readable:
             raise Unclear("not understood")
-        return value_of(read_rules(hours.normalizedExpression(), today), until_late)
+        return evaluate_rules(text, hours.normalizedExpression(), today, until_late)
 
     return value
 
