@@ -50,3 +50,11 @@ def tile_box(z, x, y):
     """West, south, east and north of a tile in degrees"""
     north, south = (math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * line / 2**z)))) for line in (y, y + 1))
     return x / 2**z * 360 - 180, south, (x + 1) / 2**z * 360 - 180, north
+
+
+def position_in(tile, x, y, extent):
+    """A point of a tile in millionths of a degree"""
+    z, column, line = tile
+    lng = (column + x / extent) / 2**z * 360 - 180
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (line + y / extent) / 2**z))))
+    return round(lat * 1e6), round(lng * 1e6)

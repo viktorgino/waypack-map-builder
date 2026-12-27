@@ -23,11 +23,11 @@ from pathlib import Path
 import numpy
 import shapely
 
-from waypack import counts, house_list, normaliser, pmtiles, regions, vector_tile, week
+from waypack import counts, house_list, lost_areas, normaliser, pmtiles, regions, vector_tile, week
 from waypack.check_package import open_search
 from waypack.normaliser import normalised
 from waypack.package import DOWNLOADS, PARTS
-from waypack.projection import metres
+from waypack.projection import metres, position_in
 from waypack.routing import valhalla_program
 from waypack.tiles import LEVELS, PROFILE
 
@@ -44,8 +44,21 @@ FIRST_HITS = 10
 RARE = 20  # so few lines of a type can all be too short for the next level
 NUMBERS = 10  # the first level at which roads have their numbers
 SAME_POINT = 1  # metre, between a node and its label
+# The largest download for an extract, if there is no other map of the region to compare with. Wales, Scotland and England
+# need 1.00 to 1.08 times their extracts. In a small region single things count more, and the Isle of Man needs 1.15
+# times. So there is a fixed part, which leaves some room there and doesn't matter for a large region. If somebody forgot
+# to compress the routes, or everything was in the tiles twice, each of these maps would still be too large.
+EXTRACT_FACTOR, FIXED_SIZE = 1.15, 1_000_000
 BORDERS = 500  # so many random parts of borders are looked for
 ON_A_LINE = 8  # units of a tile, from a point of a line to the same line in the tile
+# So many random tiles are compared with the extract. When Tilemaker lost areas, 25 were wrong in 500 tiles of Wales. For
+# England this takes nine minutes with one processor core.
+AREA_TILES = 500
+# Some areas may be different there: three, and one more for each 5,000 pieces. They are mapped wrong, and Tilemaker and
+# osmium understand them differently, for example without an outer line, or with two that cover each other. One in
+# 130,000 pieces is like that in Wales, but one in 30,000 in a large English city, so that could be four in the tiles of
+# England. When Tilemaker lost areas it was one in 1,500 in Wales, and one in 400 in England.
+STRANGE_AREAS, PIECES_PER_STRANGE_AREA = 3, 5_000
 # These are only for the search, and only the languages of the region are on the map as well
 SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")
 
@@ -371,14 +384,6 @@ def check_known(checks, search, known):
     checks.result("known addresses are found", wrong, len(known["addresses"]))
 
 
-def position_in(tile, x, y, extent):
-    """A point of a tile in millionths of a degree"""
-    z, column, line = tile
-    lng = (column + x / extent) / 2**z * 360 - 180
-    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (line + y / extent) / 2**z))))
-    return round(lat * 1e6), round(lng * 1e6)
-
-
 def tile_of(level, lat, lng):
     """The address of the tile with a position in degrees, and where in it, from 0 to 1"""
     x = (lng + 180) / 360 * 2**level
@@ -557,6 +562,20 @@ def check_borders(checks, archive, tiles, borders):
     checks.result("borders of countries and states are on the map", wrong, len(sample))
 
 
+def check_lost_areas(checks, extract, archive, outline):
+    """The areas of random tiles in the region have the shapes that they have in the extract"""
+    found, pieces, tiles = lost_areas.differences(extract, archive, AREA_TILES, outline)
+    wrong = [f"{kind} at {lat / 1e6:.5f}, {lng / 1e6:.5f}: {what}, {size / lost_areas.EXTENT**2:.2%} of a tile"
+             for size, what, kind, (lat, lng) in found]  # fmt: skip
+    name = f"areas are in {tiles} random tiles as in the extract"
+    if len(wrong) > STRANGE_AREAS + pieces // PIECES_PER_STRANGE_AREA:
+        checks.result(name, wrong, pieces)
+        return
+    checks.result(name, [], pieces)
+    for text in wrong:
+        print(f"       different, but so few are allowed: {text}")
+
+
 def ask_valhalla(path, requests):
     """Valhalla opens the file like Navit does"""
     settings = json.loads(valhalla_program("settings", stdout=subprocess.PIPE).stdout)
@@ -646,7 +665,8 @@ def check_sizes(checks, downloads, extract, known):
     limits = {}
     if "bin_bytes" in known:
         limits["1.5 times the .bin of the same region"] = 1.5 * known["bin_bytes"] / 1e6
-    limits["1.15 times the extract"] = 1.15 * extract.stat().st_size / 1e6
+    name = f"{EXTRACT_FACTOR} times the extract and {FIXED_SIZE / 1e6:g} MB"
+    limits[name] = (EXTRACT_FACTOR * extract.stat().st_size + FIXED_SIZE) / 1e6
     # the first one counts, both are shown
     for name, limit in limits.items():
         print(f"       the download has {load:.1f} MB, {name} are {limit:.1f} MB")
@@ -681,6 +701,7 @@ def main(region_id, extract, package, downloads, result):
     check_roads(checks, archive, tiles, known["roads"])
     check_sea(checks, archive, tiles, known)
     check_borders(checks, archive, tiles, borders)
+    check_lost_areas(checks, extract, archive, outline)
     check_routes(checks, package / PARTS["routing"], region, known)
     check_limits(checks, package / PARTS["routing"], known)
     check_sizes(checks, downloads, extract, known)
