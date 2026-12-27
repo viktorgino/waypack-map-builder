@@ -72,6 +72,7 @@ class Tiles:
             with open(os.devnull, "w") as nothing, redirect_stdout(nothing), mock.patch.object(tiles, "PROFILE", profile):
                 tiles.main(region, folder / "extract.osm.pbf", sea, sea, folder, folder / "tiles.pmtiles")
             archive = pmtiles.Archive(folder / "tiles.pmtiles")
+            self.layers = {layer["id"]: (layer["minzoom"], layer["maxzoom"]) for layer in archive.metadata["vector_layers"]}
             self.features = [(pmtiles.tile_zxy(entry.tile), feature)
                              for entry in archive.entries for feature in vector_tile.features(archive.tile(entry))]  # fmt: skip
         for _, feature in self.features:
@@ -132,6 +133,19 @@ class Profile(unittest.TestCase):
                          self.tiles.tags("street_4"))  # fmt: skip
         # no names at the levels where levels.txt has none
         self.assertEqual([{"type": "street_4_city"}], self.tiles.tags("street_4", 8))
+
+
+class Layers(unittest.TestCase):
+    def test_levels(self):
+        """The file says from which level on it has something in each layer"""
+        extract = Extract(54.10, -4.60)
+        extract.node({"place": "village", "name": "Testham"})
+        extract.node({"addr:housenumber": "1"})
+        extract.line(0.05, highway="primary")
+        extract.line(0.05, waterway="stream")
+        extract.area(building="yes")
+        self.assertEqual({"building": (12, 14), "waterway": (8, 14), "street": (2, 14), "place": (8, 14),
+                          "housenumber": (14, 14)}, Tiles("im", extract).layers)  # fmt: skip
 
 
 class Roads(unittest.TestCase):

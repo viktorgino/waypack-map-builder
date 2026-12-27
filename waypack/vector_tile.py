@@ -88,6 +88,12 @@ def lines(feature):
     return ret
 
 
+def layers(content):
+    """The names of the layers in a tile that is compressed with gzip"""
+    return {value.decode() for number, layer in _fields(gzip.decompress(content)) if number == 3
+            for number, value in _fields(layer) if number == 1}  # fmt: skip
+
+
 def features(content):
     """Everything in a tile that is compressed with gzip"""
     data = gzip.decompress(content)
