@@ -55,7 +55,7 @@ The Isle of Man is a real region, and small enough to be built after each change
 ./test-region
 ```
 
-This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes about a minute.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 320 MB have to be loaded for it. It needs 3 GB of memory for that, 2 GB afterwards, and 3 GB of disk space.
+This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes about two minutes.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 320 MB have to be loaded for it. It needs 3 GB of memory and 3 GB of disk space.
 
 - **The data is always the same,** so the map only changes if the program does. It is the extract of 1 January 2026 (6 MB), because Geofabrik keeps the ones of this day for years and deletes others after some months. Its checksum is in `test-region`.
 - **The sea** comes from `tests/isle-of-man/water-polygons.zip`. That is the part around the island of the water polygons of 24 December 2026, made with `waypack/water_part.py`. The sea is the same as with the whole file, byte by byte.
@@ -74,16 +74,18 @@ Measured in a virtual machine with 3 processor cores and 6 GB of memory (England
 | --- | --- | --- | --- |
 | Data | 150 MB | 332 MB | 1,730 MB |
 | Time | 12 to 18 minutes | 32 to 63 minutes | 4 hours 50 minutes |
-| Memory of the largest program | 2.3 GB | 3.3 GB | 12.1 GB |
+| Memory | 4.2 GB | 4.9 GB | 12.1 GB |
 | Disk space while it works | 0.9 GB | 2.1 GB | 10.6 GB |
 | The map on the device | 246 MB | 518 MB | 2.83 GB |
 | Its download | 161 MB | 356 MB | 1.72 GB |
 
 The data, the water polygons (0.9 GB) and the image (0.6 GB, more while it is made) need disk space as well.
 
+**4 GB of memory are not enough** even for Wales. At the end `check_content` lets `osmium` cut out the data of some tiles. That takes 3.9 GB for each of these regions, because `osmium` has a list with room for the numbers of all points in OpenStreetMap. The report has the largest single program, so its number is a bit lower.
+
 **England** was built with 12 GB of memory, 24 GB of swap space and one processor core. The programs that read the data into the memory of Python need the most: `extract` 11.5 GB and `index` 12.1 GB. Tilemaker took 9.6 GB. So a computer with 16 GB is enough, one with 8 GB isn't.
 
-`check_content` doesn't accept a download of more than 1.5 times the `.bin` map of the same region, or 1.15 times the data if there is no such map. Now it is 1.30 times for Wales, 1.27 times for Scotland and 1.34 times for England.
+`check_content` doesn't accept a download of more than 1.5 times the `.bin` map of the same region, or 1.15 times the data and 1 MB if there is no such map. Now it is 1.30 times for Wales, 1.27 times for Scotland and 1.34 times for England.
 
 **No file may have 2,000,000,000 bytes or more,** neither one of the download nor all of them as one `.waypack` file, because the maps are offered as files of a GitHub release. A build that gets larger stops as early as it knows it, mostly after the tiles. Then the region has to be split into several ones. From 1,900,000,000 on there is a warning.
 
@@ -137,9 +139,30 @@ The result is the same as from a single computer. All of them need the same vers
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
 | `check_package` | Checks the files like an app has to do before it opens them |
-| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, borders, opening hours, how much there is of everything, the size |
+| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, borders, the areas in 500 random tiles, opening hours, how much there is of everything, the size |
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different. Towns and cities also have the names in the other languages of Navit, `languages.txt`.
+
+### What is changed in Tilemaker
+
+Tilemaker 3.2.0 loses areas and parts of lines without a word. The `Dockerfile` corrects that with `tilemaker.patch`, in three places:
+
+| What was wrong | In the maps | What is different now |
+| --- | --- | --- |
+| When an area is rounded to the units of a tile, two of its corners can become the same point. If they were the first two, Tilemaker took the area for a tiny loop when its line came back to them, and dropped it. | Fields, holes in woods, and the sea where the edge of a tile cuts it, up to 80 % of a tile | A loop is only dropped if it is smaller than 16 square units, that is 2 square metres in Wales |
+| If an area goes out of a tile and comes back, Tilemaker may let the Boost library cut it again. That can lose parts or return them twice. | Areas whose parts have a common border, like large mud flats | If the result has another size than the first cut, the first one stays. It is only untidy outside of the tile |
+| To find the tiles of a line, it went from the middle of the first tile to the middle of the last one. The line itself can go through others. | Gaps of a whole tile in long straight lines, like ferries | It follows the line |
+
+In Wales 821 of 1,303,175 pieces of areas at level 14 were missing, had another shape or were there twice, and the sea was missing in 35 tiles off the coast, up to 75 % of a tile. Now it is 26, and no sea. These 26 are areas that are mapped wrong, for example with two outer lines that cover each other, and Tilemaker and osmium understand them differently. On the Isle of Man it was 75 of 56,635, and now there is none. Most of it is hard to see in an app, but the mud flats east of Newport had a wedge of open water with straight edges.
+
+A part of the first correction is in Tilemaker already ([#933](https://github.com/systemed/tilemaker/pull/933)), but there is no version after 3.2.0 yet (December 2026). **When there is one,** take the patch out of the `Dockerfile` and run the tests: the class `Shapes` in `tests/test_lost_areas.py` has a small example of each fault, and fails as long as one of them is there. **If you change the patch,** its checksum in the `Dockerfile` has to be changed as well.
+
+`check_content` compares the areas in 500 random tiles with the data, and stops if more are different than the few that are mapped wrong. It finds areas that are missing, also if the map doesn't have their tile at all, that have another shape, and that are there twice, completely or in parts. This compares all tiles and lists the differences, which takes two minutes for the Isle of Man and half an hour for Wales:
+
+```sh
+podman run --rm --security-opt label=disable --volume "$PWD:/data:ro" --entrypoint python3 waypack-map-builder \
+    -m waypack.lost_areas /data/<extract.osm.pbf> /data/<tiles.pmtiles>
+```
 
 ### Road numbers
 
@@ -200,4 +223,4 @@ The programs are under the GNU General Public License, version 2 only, see `LICE
 
 The maps are made from data of [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, which is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL) 1.0. **Whoever shares a map has to keep this notice and offer the map under the same licence.** The outlines in `regions/` and the sea in `tests/isle-of-man/` are such data as well.
 
-The image has these programs, each under its own licence: [Tilemaker](https://github.com/systemed/tilemaker) (FTWPL), [Valhalla](https://github.com/valhalla/valhalla) (MIT), [Osmium](https://osmcode.org/) (GPL 3 and Boost), [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) (LGPL 2 or later), Qt (LGPL 3 or GPL 2, used here under GPL 2), and packages of [Debian](https://www.debian.org/).
+The image has these programs, each under its own licence: [Tilemaker](https://github.com/systemed/tilemaker) (FTWPL, [with changes](#what-is-changed-in-tilemaker) under the same licence), [Valhalla](https://github.com/valhalla/valhalla) (MIT), [Osmium](https://osmcode.org/) (GPL 3 and Boost), [KOpeningHours](https://invent.kde.org/libraries/kopeninghours) (LGPL 2 or later), Qt (LGPL 3 or GPL 2, used here under GPL 2), and packages of [Debian](https://www.debian.org/).

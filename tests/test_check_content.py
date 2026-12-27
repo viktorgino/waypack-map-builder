@@ -88,6 +88,39 @@ class Content(unittest.TestCase):
         self.assertIn("A470, level 12: {'gb:a-road'} instead of gb:primary-route", output.getvalue())
         self.assertIn("Sea, level 14: no road instead of gb:a-road", output.getvalue())
 
+    def test_lost_areas(self):
+        """A few areas can be mapped in a strange way, more than that are a fault of the map"""
+        area = (3000, "way 1 is missing or has another shape", "poly_wood", (51_500_000, -3_200_000))
+        for count, pieces, word in ((0, 9, "ok"), (3, 9, "ok"), (4, 9, "failed"), (8, 27_000, "ok"), (9, 27_000, "failed")):
+            checks, output = check_content.Checks(), io.StringIO()
+            with (self.subTest(count, pieces=pieces), redirect_stdout(output),
+                  mock.patch.object(check_content.lost_areas, "differences", return_value=([area] * count, pieces, 5))):  # fmt: skip
+                check_content.check_lost_areas(checks, None, None, None)
+            text = output.getvalue()
+            self.assertEqual((word, count), (text.split()[0], text.count("poly_wood at 51.50000, -3.20000: way 1 is missing")))
+            self.assertEqual(word == "failed", bool(checks.failed))
+
+    def test_sizes(self):
+        """Real maps aren't too large, but they are if their routes aren't compressed. Without a .bin map to compare with"""
+        # bytes: the extract, the tiles and the index of the download, the routes with and without compression
+        real = {
+            "Isle of Man": (5_644_409, 5_224_900, 1_238_126, 3_809_280),
+            "Wales": (150_275_882, 124_623_951, 37_451_297, 113_203_200),
+        }
+        for name, (extract, others, compressed, routes) in real.items():
+            for size, expected in ((compressed, []), (routes, ["the download isn't too large"])):
+                with self.subTest(name, size=size), tempfile.TemporaryDirectory() as folder:
+                    folder = Path(folder)
+                    sizes = dict.fromkeys((file for file, _ in check_content.DOWNLOADS.values()), 0)
+                    sizes |= {check_content.DOWNLOADS["tiles"][0]: others, check_content.DOWNLOADS["routing"][0]: size}
+                    for file, length in (sizes | {"extract": extract}).items():
+                        with open(folder / file, "wb") as empty:
+                            empty.truncate(length)
+                    checks = check_content.Checks()
+                    with redirect_stdout(io.StringIO()):
+                        check_content.check_sizes(checks, folder, folder / "extract", {})
+                    self.assertEqual(expected, checks.failed)
+
     def test_nothing_to_check(self):
         """That isn't called ok"""
         checks, output = check_content.Checks(), io.StringIO()
