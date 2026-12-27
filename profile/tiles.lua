@@ -248,7 +248,8 @@ local function is_visible(size, level, building)
 end
 
 -- What the relations of a way say about it: the highest border, and the networks of the routes by their numbers.
--- Borders on water are left out, like the one that goes around an island in the sea.
+-- Borders on water are left out, like the one that goes around an island in the sea. An area that belongs to a country
+-- isn't its border, only ways are.
 local function read_relations()
 	local border, routes = nil, {}
 	while true do
@@ -266,7 +267,7 @@ local function read_relations()
 			routes[number] = (routes[number] or network) == network and network or ""
 		end
 	end
-	if border and (find("maritime") == "1" or Find("natural") == "coastline") then border = nil end
+	if border and (OsmType() ~= "way" or find("maritime") == "1" or Find("natural") == "coastline") then border = nil end
 	return types[border], routes
 end
 

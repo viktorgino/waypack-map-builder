@@ -32,22 +32,24 @@ class Extract:
         self._nodes.append(f'<node id="{self._last}" version="1" lat="{lat}" lon="{lng}">{self._tags(tags or {})}</node>')
         return self._last
 
-    def _way(self, nodes, tags):
+    def way(self, nodes, tags):
         text = "".join(f'<nd ref="{node}"/>' for node in nodes)
         self._ways.append(f'<way id="{len(self._ways) + 1}" version="1">{text}{self._tags(tags)}</way>')
         return len(self._ways)
 
     def line(self, length=0.01, **tags):
-        return self._way([self.node(), self.node(right=length)], {k.replace("__", ":"): v for k, v in tags.items()})
+        return self.way([self.node(), self.node(right=length)], {k.replace("__", ":"): v for k, v in tags.items()})
 
     def area(self, **tags):
         corners = [self.node(), self.node(right=2e-4), self.node(up=2e-4, right=2e-4), self.node(up=2e-4)]
-        return self._way([*corners, corners[0]], {k.replace("__", ":"): v for k, v in tags.items()})
+        return self.way([*corners, corners[0]], {k.replace("__", ":"): v for k, v in tags.items()})
 
-    def relation(self, ways, **tags):
-        members = "".join(f'<member type="way" ref="{way}" role=""/>' for way in ways)
+    def relation(self, ways, relations=(), **tags):
+        members = "".join(f'<member type="{kind}" ref="{member}" role=""/>'
+                          for kind, ids in (("way", ways), ("relation", relations)) for member in ids)  # fmt: skip
         number = len(self._relations) + 1
         self._relations.append(f'<relation id="{number}" version="1">{members}{self._tags(tags)}</relation>')
+        return number
 
     def write(self, path):
         text = "\n".join(['<osm version="0.6">', *self._nodes, *self._ways, *self._relations, "</osm>"])
@@ -110,6 +112,11 @@ class Profile(unittest.TestCase):
         extract.relation([both, untagged, water], type="boundary", boundary="administrative", admin_level="4")
         extract.relation([county], type="boundary", boundary="administrative", admin_level="6")
         extract.relation([alone], type="boundary", boundary="maritime", admin_level="2")
+        # a district that is an area of the country, and a member of its relation
+        outline = [extract.node(), extract.node(right=0.016), extract.node(up=0.016, right=0.016), extract.node(up=0.016)]
+        district = extract.relation([extract.way([*outline, outline[0]], {})], type="multipolygon", place="village",
+                                    boundary="administrative", admin_level="8")  # fmt: skip
+        extract.relation([], [district], type="boundary", **border)
         cls.tiles = Tiles("im", extract)
 
     def test_borders(self):

@@ -21,6 +21,22 @@ EXTRACT = """<osm version="0.6">
 <relation id="3"><member type="way" ref="1" role="outer"/><member type="way" ref="9" role="outer"/>
  <tag k="boundary" v="administrative"/><tag k="admin_level" v="6"/><tag k="name" v="Cut off"/></relation>
 </osm>"""
+# a border on land that a country and a state share, one of a state only, two at sea, and one that the extract lacks
+BORDERS = """<osm version="0.6">
+<node id="1" lat="54.1" lon="-4.6"/><node id="2" lat="54.2" lon="-4.6"/><node id="3" lat="54.2" lon="-4.4"/>
+<way id="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/></way><way id="2"><nd ref="3"/><nd ref="1"/></way>
+<way id="3"><nd ref="1"/><nd ref="3"/><tag k="maritime" v="yes"/></way>
+<way id="4"><nd ref="1"/><nd ref="3"/><tag k="natural" v="coastline"/></way>
+<relation id="1"><member type="way" ref="1" role=""/><member type="way" ref="3" role=""/><member type="way" ref="4" role=""/>
+ <member type="way" ref="9" role=""/><tag k="boundary" v="administrative"/><tag k="admin_level" v="2"/></relation>
+<relation id="2"><member type="way" ref="1" role=""/><member type="way" ref="2" role=""/>
+ <tag k="boundary" v="administrative"/><tag k="admin_level" v="4"/></relation>
+</osm>"""
+
+
+def number(value):
+    """As a tile has it in a geometry, up to 8191"""
+    return bytes([value * 2 & 127 | 128, value * 2 >> 7])
 
 
 class Content(unittest.TestCase):
@@ -28,9 +44,33 @@ class Content(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "extract.osm"
             path.write_text(EXTRACT)
-            _, _, areas, _ = check_content.read_text(path, [])
+            areas = check_content.read_text(path, [])[2]
         expected = [("6", "Without a centre", (54_150_000, -4_500_000)), ("8", "With a centre", (54_110_000, -4_590_000))]
         self.assertEqual(expected, areas)
+
+    def test_borders(self):
+        """Each one on land has to be at its place, with the right type"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "extract.osm"
+            path.write_text(BORDERS)
+            borders = check_content.read_text(path, [])[4]
+        self.assertEqual([("border_country", 1, (54_200_000, -4_600_000)), ("border_state", 2, (54_100_000, -4_600_000))],
+                         borders)  # fmt: skip
+
+        def check(kind):
+            """With a tile that has the borders as a line of this type through its middle, from the west to the east"""
+            tile, x, y = check_content.tile_of(14, 54.2, -4.6)
+            geometry = bytes([9]) + number(0) + number(round(y * 4096)) + bytes([10]) + number(4096) + number(0)
+            feature = Feature("line", 2, {"type": kind}, geometry, 4096)
+            archive, checks, output = mock.Mock(), check_content.Checks(), io.StringIO()
+            archive.header = mock.Mock(south=530_000_000, north=550_000_000, west=-50_000_000, east=-40_000_000)
+            with redirect_stdout(output), mock.patch.object(check_content.vector_tile, "features", lambda _: [feature]):
+                check_content.check_borders(checks, archive, {tile: None}, [*borders, ("border_state", 5, (50_000_000, 0))])
+            return output.getvalue()
+
+        self.assertIn("1 of 2", check("border_country"))
+        self.assertIn("no border_state at the way 2, 54.10000, -4.60000", check("border_country"))
+        self.assertIn("0 of 2", check("border_state"))
 
     def test_known_roads(self):
         """A road without its network, or with another one, is noticed at each level"""

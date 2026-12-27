@@ -121,7 +121,7 @@ Valhalla prints `NOT NULL constraint failed: admin_access` while it makes its li
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
 | `check_package` | Checks the files like an app has to do before it opens them |
-| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, opening hours, how much there is of everything, the size |
+| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, borders, opening hours, how much there is of everything, the size |
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different. Towns and cities also have the names in the other languages of Navit, `languages.txt`.
 
@@ -140,6 +140,8 @@ An object gets the types of the rule that fits best, but whatever has `building=
 ### Borders
 
 The borders of countries and states are the ways of their relations (`admin_level` 2, 3 and 4). Those at sea are left out, they have the tag `maritime=yes` or are the coastline.
+
+**The relations have to be of `type=boundary`.** Tilemaker says nothing about the members of those with `type=multipolygon`, so a country that is mapped like that would have no border. `check_content` looks for up to 500 borders of the data on the map and stops then. The best way out is to correct the relation in OpenStreetMap.
 
 ### Opening hours
 

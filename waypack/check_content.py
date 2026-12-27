@@ -44,6 +44,8 @@ FIRST_HITS = 10
 RARE = 20  # so few lines of a type can all be too short for the next level
 NUMBERS = 10  # the first level at which roads have their numbers
 SAME_POINT = 1  # metre, between a node and its label
+BORDERS = 500  # so many random parts of borders are looked for
+ON_A_LINE = 8  # units of a tile, from a point of a line to the same line in the tile
 # These are only for the search, and only the languages of the region are on the map as well
 SEARCH_NAMES = ("alt_name", "old_name", "short_name", "loc_name", "official_name")
 
@@ -156,11 +158,12 @@ def read_text(extract, name_keys):
 
     :param name_keys: the tags with other names than the main one
     :return: the places as (kind, id, tags, positions), the complete addresses as (number, street, town, one
-             position, whether it is a node), the administrative areas as (level, name, position of their centre), and
-             the other names of streets as (way, name)
+             position, whether it is a node), the administrative areas as (level, name, position of their centre), the
+             other names of streets as (way, name), and the borders on land as (type in the tiles, way, a point of it)
     """
     unescape = lambda text: re.sub("%([0-9a-f]+)%", lambda m: chr(int(m[1], 16)), text)  # noqa: E731
     nodes, ways, places, addresses, areas, streets = Nodes(), {}, [], [], [], []
+    at_sea, borders = set(), {}
     command = ["osmium", "tags-filter", "--no-progress", "-f", "opl,add_metadata=false", "-o", "-", extract,
                "nwr/place", "nwr/addr:housenumber", "r/boundary=administrative",
                *("w/" + key for key in name_keys)]  # fmt: skip
@@ -176,8 +179,14 @@ def read_text(extract, name_keys):
             elif kind == "w":
                 members = array("q", [int(node[1:]) for node in fields.get("N", "").split(",") if node])
                 ways[osm] = members
+                if tags.get("maritime") in ("yes", "true", "1") or tags.get("natural") == "coastline":
+                    at_sea.add(osm)
             elif kind == "r":
                 own = [member for member in fields.get("M", "").split(",") if member]
+                if tags.get("boundary") == "administrative" and tags.get("admin_level") in ("2", "3", "4"):
+                    for way in (int(member[1 : member.index("@")]) for member in own if member[0] == "w"):
+                        if way in ways and way not in at_sea and borders.get(way) != "border_country":
+                            borders[way] = "border_country" if tags["admin_level"] == "2" else "border_state"
                 for member in own:
                     ref = int(member[1 : member.index("@")])
                     if member[0] == "w" and ref not in ways:
@@ -197,7 +206,8 @@ def read_text(extract, name_keys):
                 addresses += [(number, street, town, position, kind == "n") for position in nodes.get(members[:1])]
     if process.returncode != 0:
         raise SystemExit("osmium can't read the extract")
-    return places, addresses, areas, streets
+    middles = [(kind, way, nodes.get(ways[way][len(ways[way]) // 2 :][:1])) for way, kind in sorted(borders.items())]
+    return places, addresses, areas, streets, [(kind, way, *position) for kind, way, position in middles if position]
 
 
 def check_places(checks, search, region, inside, places):
@@ -528,6 +538,25 @@ def check_sea(checks, archive, tiles, known):
     checks.result("sea, land and lakes are where they should be", wrong, total)
 
 
+def check_borders(checks, archive, tiles, borders):
+    """
+    The borders of countries and states are on the map. Tilemaker says nothing about relations with type=multipolygon, so
+    if somebody has mapped a country as one of them, its border would be missing.
+    """
+    header = archive.header
+    here = [(kind, way, lat / 1e6, lng / 1e6) for kind, way, (lat, lng) in borders
+            if header.south < lat * 10 < header.north and header.west < lng * 10 < header.east]  # fmt: skip
+    wrong, sample = [], random.Random(1).sample(here, min(BORDERS, len(here)))
+    for kind, way, lat, lng in sample:
+        tile, x, y = tile_of(LEVELS[0], lat, lng)
+        content = vector_tile.features(archive.tile(tiles[tile])) if tile in tiles else ()
+        if not any(shapely.LineString(line).distance(shapely.Point(x * feature.extent, y * feature.extent)) < ON_A_LINE
+                   for feature in content if feature.tags["type"] == kind
+                   for line in vector_tile.lines(feature)):  # fmt: skip
+            wrong.append(f"no {kind} at the way {way}, {lat:.5f}, {lng:.5f}")
+    checks.result("borders of countries and states are on the map", wrong, len(sample))
+
+
 def ask_valhalla(path, requests):
     """Valhalla opens the file like Navit does"""
     settings = json.loads(valhalla_program("settings", stdout=subprocess.PIPE).stdout)
@@ -637,7 +666,7 @@ def main(region_id, extract, package, downloads, result):
 
     checks = Checks()
     search = Search(package / PARTS["search"])
-    places, addresses, areas, streets = read_text(extract, [*region.shown_names, *SEARCH_NAMES])
+    places, addresses, areas, streets, borders = read_text(extract, [*region.shown_names, *SEARCH_NAMES])
     check_places(checks, search, region, inside, places)
     check_towns(checks, search)
     check_areas(checks, search, region, inside, areas, known)
@@ -651,6 +680,7 @@ def main(region_id, extract, package, downloads, result):
     tiles = {pmtiles.tile_zxy(entry.tile + i): entry for entry in archive.entries for i in range(entry.run)}
     check_roads(checks, archive, tiles, known["roads"])
     check_sea(checks, archive, tiles, known)
+    check_borders(checks, archive, tiles, borders)
     check_routes(checks, package / PARTS["routing"], region, known)
     check_limits(checks, package / PARTS["routing"], known)
     check_sizes(checks, downloads, extract, known)
