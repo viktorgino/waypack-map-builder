@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy
 import shapely
 
-from waypack import hours, house_list, kinds, normaliser, plugs, regions
+from waypack import hours, house_list, interpolation, kinds, normaliser, plugs, regions
 from waypack.normaliser import normalised
 from waypack.projection import metres, project, project_line, scale
 from waypack.shapes import Relations, inner_point, main_part, mercator_area, nearest_to_middle
@@ -32,9 +32,13 @@ FAR_TOWN = 30000  # a town that an address names isn't farther away, and no stre
 FAR_STREET = 3000  # the same for a street
 NEAR_HOUSE = 20  # from a point of interest to a house number that tells its street
 NEAR_STREET = 100  # to the nearest street if there is none
-# From a house number without a street to the street that it most likely belongs to. Tried with 40,000 numbers of Wales
-# whose street is known: it was the right one for 85 %.
-NEAR_NUMBER = 50
+# From a house number without a street to the street that it most likely belongs to. These were tried in Wales and
+# Scotland with numbers whose street is known, see README.md.
+NEAR_NUMBER = 50  # to the nearest street. Between 50 and 100 m only half of them were right, so there is no answer.
+NEAR_NEIGHBOUR = 20  # to a house with a street
+SAME_POSTCODE = 500  # a postcode has about 15 houses. One that is farther away has a wrong code.
+POSTCODE_SHARE = 0.8  # of the houses with this postcode that are in the same street
+VOTES, VOTES_SHARE, NEAR_VOTED = 3, 0.7, 100  # the street that is the nearest one for most houses of the postcode
 
 # How large the surroundings of a place are, in metres. The nearest place is the one with the smallest part of it.
 PLACE_SIZE = {"city": 9000, "town": 4000, "borough": 4000, "suburb": 2000, "village": 1500, "quarter": 1200,
@@ -53,8 +57,7 @@ STREET_RANK = {"motorway": 9, "trunk": 8, "primary": 7, "secondary": 6, "tertiar
 NUMBERED = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 # nothing has its address there
 NO_ADDRESS = {"motorway", "motorway_link", "trunk_link", "path", "cycleway", "bridleway", "track", "steps", "footway",
-              "raceway", "construction", "proposed", "bus_stop", "platform", "corridor", "services", "rest_area",
-              "busway"}  # fmt: skip
+              "raceway", "construction", "proposed", "bus_stop", "platform", "corridor", "busway"}  # fmt: skip
 # These roads aren't there, or not yet. The map and the routes don't have them.
 NO_ROAD = {"proposed", "planned", "abandoned", "disused", "razed", "no"}
 # The entrance is more often on the larger road than in the lane behind the house: metres that the others seem farther
@@ -76,6 +79,18 @@ FUELS = {"diesel", "HGV_diesel", "GTL_diesel", "octane_91", "octane_95", "octane
 
 OTHER_NAMES = {"alt_name", "old_name", "short_name", "loc_name", "official_name", "int_name"}
 NUMBER_AS_NAME = re.compile(r"[A-Z]{1,3} \d{1,4}")
+
+
+FIRST_NUMBER = re.compile(r"(\d+)[a-zA-Z]?(?:\s*-\s*(\d+))?", re.ASCII)
+
+
+def numbers_of(text):
+    """All numbers that a house number stands for: 12a is 12, and 12-16 is everything from 12 to 16"""
+    match = FIRST_NUMBER.match(text)
+    if not match:
+        return ()
+    first, last = int(match[1]), int(match[2] or match[1])
+    return range(first, last + 1) if first <= last <= first + 100 else (first,)
 
 
 def poi_cell(position):
@@ -336,10 +351,14 @@ class Places:
 class Streets:
     """All ways with the same name in the same place are one street"""
 
-    def __init__(self, ways, houses, places, outline):
+    def __init__(self, ways, houses, calculated, places, outline):
+        """
+        :param houses: from extract.py
+        :param calculated: from interpolation.py
+        """
         self.rows, self._by_name = {}, defaultdict(list)
-        # house numbers without a street in their address
-        self.with_nearest_street = self.known_already = self.without_street = 0
+        self.guesses = Counter()  # what happened to the house numbers without a street in their address
+        self.calculated = 0
         self._places = places
         self._lines = []  # for the nearest street: (street, whether it only has a number, class, line)
         ways = [way for way in ways if way[3] not in NO_ROAD]
@@ -368,6 +387,7 @@ class Streets:
             self._by_name[normalised(row["name"])].append(row)
         self._points = {}
         self._add_houses(houses)
+        self._add_calculated(calculated)
         self._finish()
 
     @staticmethod
@@ -386,7 +406,7 @@ class Streets:
     def _row(self, name, place):
         return self.rows.setdefault((name, place), dict(
             name=name, place=place, names={}, points=[], rank=1, ways=[], refs=Counter(), houses=[], cities=set(),
-            postcodes=Counter()))  # fmt: skip
+            postcodes=Counter(), calculated=set()))  # fmt: skip
 
     def named(self, name, position):
         """The row with this name that is the nearest one, or None"""
@@ -405,18 +425,24 @@ class Streets:
 
     def _add_houses(self, houses):
         self.house_points = []  # (position, street, osm)
-        rest = []
-        for kind, osm, number, name, city, postcode, position in houses:
+        rest, in_towns = [], []
+        for kind, osm, number, street, place, city, postcode, position in houses:
             if not number:
                 continue
             house = number.strip(), position, (postcode or "").strip().upper()
-            if not name:
-                rest.append(house)
-                continue
-            row = self.named(name, position)
+            name = street or place
+            row = self.named(name, position) if name else None
+            if not street and row is None:
+                # A village without streets has numbers of its own. In a town only the street is missing.
+                town = self._places.named(place, position) if place else None
+                if not place or town and self._places.rows[town - 1]["place"] in TOWNS:
+                    rest.append(house)
+                    in_towns.append(place)
+                    continue
             if row is None:
-                # a street that the map only knows from its addresses
-                row = self._row(name, self._places.nearest(position))
+                # a street that the map only knows from its addresses, or a village without streets
+                own = None if street else self._places.named(place, position)
+                row = self._row(name, own or self._places.nearest(position))
                 row["points"].append(position)
             row["houses"].append(house)
             self.house_points.append((position, row, osm * 4 + OSM[kind]))
@@ -430,23 +456,102 @@ class Streets:
                 name = normalised(row["name"])
                 self._by_name[name].append(row)
                 self._points.pop(name, None)
-        self._add_houses_without_street(rest)
+        self._add_houses_without_street(rest, in_towns)
 
-    def _add_houses_without_street(self, houses):
+    def _add_houses_without_street(self, houses, places):
         """
-        They get the nearest street. That is a guess, so it only adds the number to the street, but no town, and the
-        streets of points of interest aren't guessed from it.
+        They get the street that they most likely belong to. That is a guess, so it only adds the number to the street,
+        but no town, and the streets of points of interest aren't guessed from it.
+
+        :param places: for each of them the town that its address names, or None
         """
         known = {(id(row), house[0]) for row in self.rows.values() for house in row["houses"]}
-        for house, row in zip(houses, self._nearest_ways([house[1] for house in houses], NEAR_NUMBER, named=True)):
+        for house, place, (row, how) in zip(houses, places, self._likely_streets(houses)):
+            if row is None and place:
+                row, how = self._row(place, self._places.named(place, house[1])), "only the town"
+                row["points"].append(house[1])
             if row is None:
-                self.without_street += 1
+                self.guesses["none"] += 1
             elif (id(row), house[0]) in known:
                 # the same house is there twice, or this one belongs to another street
-                self.known_already += 1
+                self.guesses["are there already"] += 1
             else:
                 row["houses"].append(house)
-                self.with_nearest_street += 1
+                self.guesses[how] += 1
+
+    def _likely_streets(self, houses):
+        """For each house (row, how it was found) or (None, None). The best evidence is first."""
+        ret = [(None, None)] * len(houses)
+        if not houses:
+            return ret
+        by_code = defaultdict(list)  # the houses with a street: (position, row)
+        codes = {house[2] for house in houses} - {""}
+        for row in self.rows.values():
+            for _, position, code in row["houses"]:
+                if code in codes:
+                    by_code[code].append((position, row))
+        for i, (_, position, code) in enumerate(houses):
+            near = [(metres(position, other), row["name"], row) for other, row in by_code[code]] if code else []
+            near = [entry for entry in near if entry[0] < SAME_POSTCODE]
+            if near:
+                name, count = min(Counter(name for _, name, _ in near).items(), key=lambda p: (-p[1], p[0]))
+                if count >= POSTCODE_SHARE * len(near):
+                    row = min((entry for entry in near if entry[1] == name), key=lambda e: (e[0], e[2]["place"]))[2]
+                    ret[i] = row, "by postcode"
+
+        rest = [i for i in range(len(houses)) if ret[i][0] is None]
+        neighbours = self._neighbours([houses[i][1] for i in rest], NEAR_NEIGHBOUR)
+        for i, row in zip(rest, neighbours):
+            if row:
+                ret[i] = row, "of the next house"
+
+        rest = [i for i in range(len(houses)) if ret[i][0] is None]
+        nearest = dict(zip(rest, self._nearest_ways([houses[i][1] for i in rest], NEAR_NUMBER, named=True)))
+        # all houses of the postcode say which street is the nearest one for them, also the ones that have a street
+        voters = defaultdict(list)
+        codes = {houses[i][2] for i in rest} - {""}
+        for i, house in enumerate(houses):
+            if house[2] in codes:
+                voters[house[2]].append(house[1])
+        for code in codes:
+            voters[code] += [position for position, _ in by_code[code]]
+        codes = sorted(code for code in codes if len(voters[code]) >= VOTES)
+        votes = self._nearest_ways([p for code in codes for p in voters[code]], NEAR_NUMBER, named=True)
+        votes = iter(votes)
+        votes = {code: [(position, row) for position, row in zip(voters[code], votes) if row] for code in codes}
+        voted = {}
+        for i in rest:
+            _, position, code = houses[i]
+            near = Counter(row["name"] for other, row in votes.get(code, ()) if metres(position, other) < SAME_POSTCODE)
+            if near.total() >= VOTES:
+                name, count = min(near.items(), key=lambda p: (-p[1], p[0]))
+                if count >= VOTES_SHARE * near.total():
+                    voted[i] = name
+        asked = sorted(voted)
+        found = self._ways_near([houses[i][1] for i in asked], NEAR_VOTED, named=True)
+        for i, rows in zip(asked, found):
+            row = next((row for _, row in rows if row["name"] == voted[i]), None)
+            if row:
+                ret[i] = row, "most of its postcode"
+        for i in rest:
+            if ret[i][0] is None and nearest[i]:
+                ret[i] = nearest[i], "nearest"
+        return ret
+
+    def _add_calculated(self, houses):
+        """The numbers between two known ones, but only where nobody has drawn the house itself"""
+        there = {}
+        for number, position, postcode, name in houses:
+            row = self.named(name, position)
+            if row is None:
+                continue
+            if id(row) not in there:
+                there[id(row)] = {n for house in row["houses"] for n in numbers_of(house[0])}
+            if int(number) not in there[id(row)]:
+                there[id(row)].add(int(number))
+                row["houses"].append((number, position, (postcode or "").strip().upper()))
+                row["calculated"].add(number)
+                self.calculated += 1
 
     def _finish(self):
         self.rows = sorted(self.rows.values(), key=lambda r: (-r["rank"], -len(r["points"]), r["name"], r["place"]))
@@ -461,21 +566,26 @@ class Streets:
 
         :param osm: of the objects, their own house number doesn't tell anything
         """
-        ret = [None] * len(positions)
-        if not positions:
-            return ret
-        points, scales = points_of(positions), scales_of(positions)
-        tree = shapely.STRtree(points_of([house[0] for house in self.house_points]))
-        best = {}
-        for i, j in zip(*tree.query(points, "dwithin", NEAR_HOUSE / scales)):
-            place, row, number = self.house_points[j]
-            distance = metres(positions[i], place)
-            if number != osm[i] and distance <= NEAR_HOUSE and (distance, number) < best.get(i, (1e9, 0))[:2]:
-                best[i] = distance, number, row
-        for i, (_, _, row) in best.items():
-            ret[i] = row
+        ret = self._neighbours(positions, NEAR_HOUSE, osm)
         rest = [i for i in range(len(positions)) if ret[i] is None]
         for i, row in zip(rest, self._nearest_ways([positions[i] for i in rest], NEAR_STREET)):
+            ret[i] = row
+        return ret
+
+    def _neighbours(self, positions, limit, osm=None):
+        """For each position the street of the nearest house, or None. For `osm` see nearest()"""
+        ret = [None] * len(positions)
+        if not positions or not self.house_points:
+            return ret
+        tree = shapely.STRtree(points_of([house[0] for house in self.house_points]))
+        best = {}
+        for i, j in zip(*tree.query(points_of(positions), "dwithin", limit / scales_of(positions))):
+            place, row, number = self.house_points[j]
+            distance = metres(positions[i], place)
+            own = osm and number == osm[i]
+            if not own and distance <= limit and (distance, number) < best.get(i, (1e9, 0))[:2]:
+                best[i] = distance, number, row
+        for i, (_, _, row) in best.items():
             ret[i] = row
         return ret
 
@@ -485,7 +595,11 @@ class Streets:
 
         :param named: without the roads that only have a number
         """
-        ret = [None] * len(positions)
+        return [rows[0][1] if rows else None for rows in self._ways_near(positions, limit, named)]
+
+    def _ways_near(self, positions, limit, named=False):
+        """For each position the streets near it as (how well it fits, row), the best one is first"""
+        ret = [()] * len(positions)
         ways = [way for way in self._lines if not (named and way[1])]
         if not positions or not ways:
             return ret
@@ -498,10 +612,11 @@ class Streets:
             row, only_number, highway, _ = ways[j]
             # a street with a name is better than a number
             key = only_number, distance + MINOR.get(highway, 0), row["name"], row["place"]
-            if i not in best or key < best[i][0]:
-                best[i] = key, row
-        for i, (_, row) in best.items():
-            ret[i] = row
+            rows = best.setdefault(i, {})
+            if id(row) not in rows or key < rows[id(row)][0]:
+                rows[id(row)] = key, row
+        for i, rows in best.items():
+            ret[i] = sorted(rows.values(), key=lambda entry: entry[0])
         return ret
 
 
@@ -689,7 +804,7 @@ def add_relations(objects, shapes):
         if "poi" in relation:
             pois.append(relation["poi"] | {"position": position})
         if "house" in relation:
-            objects["houses"].append((*relation["house"][:-1], position))
+            objects["houses"].append((*relation["house"][:-1], position))  # its position wasn't known until now
     return pois
 
 
@@ -739,16 +854,16 @@ def write_streets(writer, streets, places):
             houses = sorted(row["houses"], key=house_list.sort_key)
             cells = sorted({house_cell(house[1]) for house in houses})
             writer.db.executemany("insert into house_cell values(?,?)", [(cell, number) for cell in cells])
-            packed = house_list.pack(position, houses, postcodes)
+            packed = house_list.pack(position, houses, postcodes, row["calculated"])
             writer.insert("house", number, "|".join(postcodes) or None, packed)
 
 
 def write_postcodes(writer, houses, places, pattern):
     positions = defaultdict(list)
     for house in houses:
-        code = (house[5] or "").strip().upper()
+        code = (house[6] or "").strip().upper()
         if re.fullmatch(pattern, code):
-            positions[code].append(house[6])
+            positions[code].append(house[7])
     done = set()
     for code, points in sorted(positions.items()):
         short = code.replace(" ", "")
@@ -794,7 +909,7 @@ def add_plugs(rows):
 
 def write_pois(writer, pois, streets, places, houses):
     # addr:street, or addr:place for a square or an industrial estate
-    address = {house[1] * 4 + OSM[house[0]]: house[3] for house in houses if house[2]}
+    address = {house[1] * 4 + OSM[house[0]]: house[3] or house[4] for house in houses if house[2]}
     guessed = streets.nearest([row["position"] for row in pois.rows], [row["osm"] for row in pois.rows])
     detail_keys, sources = {}, Counter()
     for i, (row, guess) in enumerate(zip(pois.rows, guessed)):
@@ -826,16 +941,18 @@ def main(region_id, build, source, result):
     shapes = Relations(objects)
     outline = Region(region.outline())
     relation_pois = add_relations(objects, shapes)
-    inside = outline.contains([house[6] for house in objects["houses"]])
+    calculated = interpolation.calculate(objects.pop("number_lines"), objects["houses"])
+    inside = outline.contains([house[7] for house in objects["houses"]])
     objects["houses"] = [house for house, is_inside in zip(objects["houses"], inside) if is_inside]
+    inside = outline.contains([house[1] for house in calculated])
+    calculated = [house for house, is_inside in zip(calculated, inside) if is_inside]
     areas = Areas(objects["relations"], shapes, region, outline)
     places = Places(objects["places"], region, outline, areas)
     print(f"{len(places.rows)} places")
-    streets = Streets(objects.pop("streets"), objects["houses"], places, outline)
+    streets = Streets(objects.pop("streets"), objects["houses"], calculated, places, outline)
     count = sum(len(row["houses"]) for row in streets.rows)
-    print(f"{len(streets.rows)} streets, {count} house numbers")
-    print(f"house numbers without a street: {streets.with_nearest_street} have the nearest one now, "
-          f"{streets.known_already} are there already, {streets.without_street} have none near them")  # fmt: skip
+    print(f"{len(streets.rows)} streets, {count} house numbers, {streets.calculated} of these are calculated")
+    print(f"house numbers without a street, and how one was found: {dict(streets.guesses.most_common())}")
     pois = PointsOfInterest(objects, relation_pois, places, outline, region)
     print(f"{len(pois.rows)} points of interest")
     add_hours(pois.rows, build)

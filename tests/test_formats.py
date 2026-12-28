@@ -31,11 +31,18 @@ class HouseList(unittest.TestCase):
         houses.sort(key=house_list.sort_key)
         self.assertEqual(["2", "12", "12a"], [house[0] for house in houses[:3]])
         postcodes = ["CF10 1AA", "CF10 1AB"]
-        self.assertEqual(houses, house_list.unpack(house_list.pack(position, houses, postcodes), position, postcodes))
+        packed = house_list.pack(position, houses, postcodes, {"2"})
+        self.assertEqual([(*house, house[0] == "2") for house in houses], house_list.unpack(packed, position, postcodes))
+        # an older reader finds the number as well, only the lowest bits of its first byte say what it is
+        self.assertEqual(2 << 2 | 2, packed[1])
+
+    def test_letters_cant_be_calculated(self):
+        with self.assertRaises(ValueError):
+            house_list.pack((0, 0), [("12a", (0, 0), "")], [], {"12a"})
 
     def test_positions_are_rounded_down_below_zero(self):
         packed = house_list.pack((-5, -5), [("1", (-1, -11), "")], [])
-        self.assertEqual([("1", (-10, -20), "")], house_list.unpack(packed, (-5, -5), []))
+        self.assertEqual([("1", (-10, -20), "", False)], house_list.unpack(packed, (-5, -5), []))
 
     def test_long_text_isnt_cut_inside_of_a_character(self):
         packed = house_list.pack((0, 0), [("ŷ" * 200, (0, 0), "")], [])

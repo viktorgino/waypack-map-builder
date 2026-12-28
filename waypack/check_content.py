@@ -131,7 +131,8 @@ class Search:
         found = []
         for (street,) in self.db.execute(f"select distinct street from house_cell where cell in ({marks})", cells):
             name, houses = self.houses(street)
-            found += [(metres(house[1], position), normalised(name), house[0]) for house in houses]
+            # like Navit, which says nothing about a tapped place if its number is only calculated
+            found += [(metres(house[1], position), normalised(name), house[0]) for house in houses if not house[3]]
         best = min((distance for distance, *_ in found), default=NEAR_HOUSE + 1)
         # several flats are at the same position
         return {(name, number) for distance, name, number in found if distance <= best + 1 and best <= NEAR_HOUSE}

@@ -132,6 +132,7 @@ The result is the same as from a single computer. All of them need the same vers
 | --- | --- |
 | `extract` | Reads the places, streets, addresses and points of interest from the data |
 | `index` | Makes the search index from them |
+| `interpolation` | Is used by `index`: the house numbers between two known ones |
 | `hours` | Is started by `index` and `alerts`: evaluates the opening hours |
 | `plugs` | Is used by `index`: the plugs and powers of the charging stations |
 | `sea` | Cuts the sea out of the water polygons |
@@ -209,6 +210,32 @@ The numbers are from Great Britain (data of November and December 2026):
 The borders of countries and states are the ways of their relations (`admin_level` 2, 3 and 4). Those at sea are left out, they have the tag `maritime=yes` or are the coastline.
 
 **The relations have to be of `type=boundary`.** Tilemaker says nothing about the members of those with `type=multipolygon`, so a country that is mapped like that would have no border. `check_content` looks for up to 500 borders of the data on the map and stops then. The best way out is to correct the relation in OpenStreetMap.
+
+### Addresses
+
+**House numbers between two known ones:** in some streets OpenStreetMap only has a line from number 10 to number 20, with `addr:interpolation=even`. `interpolation` calculates the ones between them, at equal distances. A missing number is better than a wrong one, so this has to fit:
+
+- Both ends have numbers without letters, in the same street, and the difference between them fits `even`, `odd`, `all` or the number that the tag has. Lines with `alphabetic` (12a to 12f) are left out: there are four in Scotland and 312 in England, and the format can only mark plain numbers as calculated.
+- The part of the line between them has at most 500 m, and 1 to 40 m for each number. In Great Britain 99 % have 1.2 to 29 m. Less than a metre means that somebody has mixed up something, once 683 numbers were on 18 m.
+- A number that is in the data itself always wins, also as a part of `9-11` or as `10a`.
+
+In the list of the houses these entries have the kind 2, the one for an estimated position. Navit knows it since the first version of the format: it says that the place is approximate, and doesn't use the number for the address of a place that somebody has tapped. Wales has 1,000 of them, England would get about 180,000, which is 4 % of its numbers.
+
+**Numbers without a street:** 11,000 in Wales, 10,000 in Scotland and 150,000 in England don't say in which street they are. The best evidence decides:
+
+| | Right for numbers whose street was hidden | The same if all numbers around them were hidden as well |
+| --- | --- | --- |
+| The tags `addr:substreet` and `addr:parentstreet`, and relations with the street and its houses | | |
+| At least 80 % of the houses with the same postcode are in this street | 99.3 % | 97.3 % |
+| The next house is less than 20 m away | 97.5 % | 86.7 % |
+| It is the nearest street for at least 70 % of the houses with the same postcode | | 95.5 % |
+| The nearest street, up to 50 m away | 80.3 % | 80.8 % |
+| **All together** | **98.3 %** | **92.1 %** |
+| Only the nearest street, as before | 87.5 % | 86.9 % |
+
+That was tried with 20,000 numbers of Wales, and with other ones for the second column. It is the same in towns, villages and in the country. But the numbers that really lack a street often lack the postcode as well: better evidence than the nearest street decides about 2,800 of 9,600 in Wales. Between 50 and 100 m only half of the nearest streets are right, so these numbers have none. Such a number is never used for the town of a street, nor for the address of a point of interest.
+
+**Villages without streets:** `addr:place` instead of `addr:street` means that the houses of a place have numbers of their own. The index has a "street" with the name of the place for them, because the format has numbers only there. If the name is the one of a town, only the street is missing in the address, and it is treated like the others without one.
 
 ### Opening hours
 

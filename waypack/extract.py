@@ -37,6 +37,11 @@ OBJECT_TYPES = {"multipolygon", "boundary", "site"}
 JUNCTION_ROADS = {"motorway", "trunk", "primary", "secondary"}
 
 
+def same(text):
+    """One object for all equal texts. Millions of addresses share their streets, towns and postcodes."""
+    return sys.intern(text) if text else None
+
+
 def names_of(tags):
     return {tag.k: tag.v for tag in tags if tag.k in NAME_KEYS or tag.k.startswith("name:")}
 
@@ -91,10 +96,15 @@ def poi_of(kind, osm, tags, names, position):
     )
 
 
-def house_of(kind, osm, tags, position):
-    """(kind, id, number, street or square, city, postcode, position)"""
-    street = tags.get("addr:street") or tags.get("addr:place")
-    return kind, osm, tags.get("addr:housenumber"), street, tags.get("addr:city"), tags.get("addr:postcode"), position
+def house_of(kind, osm, tags, position, street=None):
+    """
+    (kind, id, number, street, place without streets, city, postcode, position)
+
+    :param street: from a relation, if the address has none
+    """
+    street = tags.get("addr:street") or tags.get("addr:substreet") or tags.get("addr:parentstreet") or street
+    place, city, postcode = (same(tags.get(f"addr:{key}")) for key in ("place", "city", "postcode"))
+    return kind, osm, same(tags.get("addr:housenumber")), same(street), place, city, postcode, position
 
 
 def place_of(kind, osm, tags, names, position):
@@ -110,10 +120,13 @@ def place_of(kind, osm, tags, names, position):
 
 
 def read_relations(path):
-    """The relations that are something in the index, with their members"""
-    relations, members = {}, {}
+    """The relations that are something in the index, with their members, and the streets that houses are members of"""
+    relations, members, streets = {}, {}, {}
     for o in osmium.FileProcessor(path, RELATION):
         tags, names = o.tags, names_of(o.tags)
+        if tags.get("type") in ("associatedStreet", "street") and names.get("name"):
+            houses = [member for member in o.members if member.role in ("house", "address")]
+            streets.update({(member.type, member.ref): names["name"] for member in houses})
         is_object = tags.get("type") in OBJECT_TYPES
         own = [(member.type, member.ref, member.role) for member in o.members]
         if is_object:
@@ -141,13 +154,14 @@ def read_relations(path):
                 inside = [member for member in members.get(ref, ()) if member[0] != "r"]
                 flat += [(k, r, x or role) for k, r, x in inside if x not in ("label", "admin_centre")]
         relation["members"] = flat
-    return relations
+    return relations, streets
 
 
-def read_objects(path, index):
+def read_objects(path, index, street_of):
     """The nodes and ways with tags"""
     places, streets, houses, pois, junctions = [], [], [], [], {}
-    keys = POI_KEYS + ADDRESS_KEYS + ("place", "highway")
+    number_lines = []
+    keys = POI_KEYS + ADDRESS_KEYS + ("place", "highway", "addr:interpolation")
     reader = osmium.FileProcessor(path, NODE | WAY).with_locations(index).with_filter(osmium.filter.KeyFilter(*keys))
     for o in reader:
         tags, names, kind = o.tags, names_of(o.tags), "n" if o.is_node() else "w"
@@ -159,6 +173,9 @@ def read_objects(path, index):
             position = middle(line)
         if is_place(tags) and names:
             places.append(place_of(kind, o.id, tags, names, position))
+        if kind == "w" and tags.get("addr:interpolation"):
+            nodes = [(node.ref, *point(node.location)) for node in o.nodes if node.location.valid()]
+            number_lines.append((o.id, tags.get("addr:interpolation"), tags.get("addr:street"), nodes))
         if kind == "n" and highway == "motorway_junction":
             junctions[o.id] = dict(names=names, ref=tags.get("ref"), position=position, roads=Counter())
         if kind == "w" and highway:
@@ -173,10 +190,11 @@ def read_objects(path, index):
         if not position:
             continue
         if any(tags.get(key) for key in ADDRESS_KEYS):
-            houses.append(house_of(kind, o.id, tags, position))
+            houses.append(house_of(kind, o.id, tags, position, street_of.get((kind, o.id))))
         if is_poi(tags, names):
             pois.append(poi_of(kind, o.id, tags, names, position))
-    return dict(places=places, streets=streets, houses=houses, pois=pois, junctions=junctions)
+    return dict(places=places, streets=streets, houses=houses, pois=pois, junctions=junctions,
+                number_lines=number_lines)  # fmt: skip
 
 
 def read_members(path, index, relations):
@@ -206,16 +224,16 @@ def main(path, result):
         file.unlink(missing_ok=True)
         return file, f"sparse_file_array,{file}"
 
-    relations = read_relations(path)
+    relations, street_of = read_relations(path)
     file, storage = index("nodes-1.tmp")
-    objects = read_objects(path, storage)
+    objects = read_objects(path, storage, street_of)
     file.unlink(missing_ok=True)
     file, storage = index("nodes-2.tmp")
     ways, nodes = read_members(path, storage, relations)
     file.unlink(missing_ok=True)
     time = osmium.io.Reader(path).header().get("osmosis_replication_timestamp", "")
     objects |= dict(relations=relations, ways=ways, nodes=nodes, time=time)
-    for name in ("places", "streets", "houses", "pois", "junctions", "relations", "ways", "nodes"):
+    for name in ("places", "streets", "houses", "pois", "junctions", "number_lines", "relations", "ways", "nodes"):  # fmt: skip
         print(f"{len(objects[name])} {name}")
     with open(result, "wb") as file:
         pickle.dump(objects, file, protocol=pickle.HIGHEST_PROTOCOL)

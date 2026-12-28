@@ -27,18 +27,21 @@ def sort_key(house):
     return (int(match[1]) if match else 10**7, house[0], house[1])
 
 
-def pack(position, houses, postcodes):
+def pack(position, houses, postcodes, calculated=()):
     """
     :param position: of the street
     :param houses: (number, position, postcode or ""), in the order of sort_key()
     :param postcodes: all of the street, an entry has the place of its own in this list
+    :param calculated: the numbers whose position is only calculated, without letters
     """
     ret, last = bytearray([VERSION]), 0
     y, x = position[0] // STEP, position[1] // STEP
     for text, place, postcode in houses:
         if match := _NUMBER.fullmatch(text):
             number = int(match[1])
-            ret += _varint((number - last) << 2 | bool(match[2])) + match[2].encode()
+            if text in calculated and match[2]:
+                raise ValueError(f"{text} can't be a calculated number, the format has none with letters")
+            ret += _varint((number - last) << 2 | (2 if text in calculated else bool(match[2]))) + match[2].encode()
             last = number
         else:
             # not in the middle of a character
@@ -52,7 +55,10 @@ def pack(position, houses, postcodes):
 
 
 def unpack(data, position, postcodes):
-    """The entries as (number, position, postcode). Raises an error if something is wrong with the list."""
+    """
+    The entries as (number, position, postcode, whether the position is only calculated). Raises an error if something
+    is wrong with the list.
+    """
     offset, last, ret = 1, 0, []
     y, x = position[0] // STEP, position[1] // STEP
     if data[0] != VERSION:
@@ -88,5 +94,5 @@ def unpack(data, position, postcodes):
         y += zigzag()
         x += zigzag()
         postcode = varint()
-        ret.append((text, (y * STEP, x * STEP), postcodes[postcode - 1] if postcode else ""))
+        ret.append((text, (y * STEP, x * STEP), postcodes[postcode - 1] if postcode else "", head & 3 == 2))
     return ret

@@ -103,12 +103,70 @@ def village():
     return data
 
 
-class Index(unittest.TestCase):
+def addresses():
+    """Streets of a town where not every house has a complete address"""
+    data = Data()
+    data.node(0, 0, place="town", name="Testford", population="5000")
+    data.node(200, 0, place="hamlet", name="Llandest")  # its houses have no street
+    data.way([(0, 0), (0, 10)], highway="residential", name="Long Street")
+    data.way([(0.5, 0), (0.5, 10)], highway="residential", name="Mews")  # 55 m to the north
+    data.way([(-20, 0), (-20, 10)], highway="residential", name="Other Street")
+
+    def line(kind, y, *ends, **tags):
+        """:param ends: (x, tags of the address)"""
+        ends = [data.node(y, x, **address) for x, address in ends]
+        content = "".join(f'<nd ref="{node}"/>' for node in ends)
+        data._add("way", "", content, {"addr__interpolation": kind} | tags)
+
+    def number(text, street="Long Street", **more):
+        return {"addr__housenumber": text, "addr__street": street, **more}
+
+    code = {"addr__postcode": "LD1 1AA"}
+    # 2 to 12 over three points. The house 4 has its own point, and 9-11 stands for 10 as well.
+    line("even", 0.1, (1, number("2", **code)), (1.6, number("8", **code)), (2.0, number("12")))
+    data.node(0.11, 5, **number("4"))
+    data.node(0.11, 6, **number("9-11"))
+    line("odd", -0.1, (1, number("1")), (2, number("7")), addr__street="Long Street")
+    line("3", -0.1, (3, number("100")), (4, number("109")))
+    # all of these say nothing: another street, a number that doesn't fit, letters, too close together, too long
+    line("even", 0.1, (3, number("20")), (4, number("26", "Other Street")))
+    line("even", 0.1, (5, number("31")), (6, number("36")))
+    line("alphabetic", 0.1, (6, number("40a")), (7, number("40d")))
+    line("all", 0.1, (7, number("50")), (7.1, number("90")))
+    line("all", 0.1, (1, number("201")), (9, number("230")))
+    # both ends have no street, but the line has one
+    line("even", -20.1, (1, {"addr__housenumber": "2"}), (2, {"addr__housenumber": "6"}), addr__street="Other Street")
+
+    # The nearest street is always the Mews here. The postcode, the next house and a relation know it better.
+    for i in range(4):
+        data.node(0.4, 1 + i, **number(str(60 + i), addr__postcode="LD1 1AB"))
+    data.node(0.45, 2.5, addr__housenumber="70", addr__postcode="ld1 1ab")
+    data.node(0.4, 7, **number("71"))
+    data.node(0.41, 7.1, addr__housenumber="72")
+    data.node(0.42, 9, addr__housenumber="73")  # only the Mews is near it
+    house = data.node(0.45, 9.5, addr__housenumber="74")
+    data.relation([("node", house, "house")], type="associatedStreet", name="Long Street")
+    data.node(0.45, 9.9, addr__housenumber="75", addr__substreet="Long Street")
+    # the nearest street of most houses with this postcode, and the last one is between two streets
+    for i in range(3):
+        data.node(0.05, 7.5 + i / 10, addr__housenumber=str(80 + i), addr__postcode="LD1 1AC")
+    data.node(0.3, 7.6, addr__housenumber="83", addr__postcode="LD1 1AC")
+    # a village is a street of its own, a town isn't
+    data.node(200, 0.1, addr__housenumber="5", addr__place="Llandest")
+    data.node(0.01, 5.5, addr__housenumber="90", addr__place="Testford")
+    data.node(-10, 5, addr__housenumber="91", addr__place="Testford")
+    data.node(-10, 7, addr__housenumber="92")
+    return data
+
+
+class IndexTest(unittest.TestCase):
+    """Builds the index from an extract that `extract` returns"""
+
     @classmethod
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         path = Path(cls.folder.name)
-        village().write(path / "village.osm")
+        cls.extract().write(path / "village.osm")
         cls.result = path / "search.sqlite"
         for command in (
             ["waypack.extract", path / "village.osm", path / "objects.pickle"],
@@ -129,6 +187,18 @@ class Index(unittest.TestCase):
         query = " ".join(f'"{word}"' for word in normaliser.words(text))
         return [row for (row,) in self.rows("select rowid >> 2 from words where words match ? and rowid & 3 = ? "
                                             "order by rowid", query, kind)]  # fmt: skip
+
+    def houses(self, street):
+        """{number: (postcode, whether it is calculated, x)} of a street"""
+        [(postcodes, packed, lat, lng)] = self.rows(
+            "select postcodes, list, lat, lng from house join street on street = id where name = ?", street)  # fmt: skip
+        houses = house_list.unpack(packed, (lat, lng), (postcodes or "").split("|"))
+        self.assertEqual(len(houses), len({house[0] for house in houses}))
+        return {n: (code, calculated, (p[1] / 1e6 - LNG) / STEP) for n, p, code, calculated in houses}
+
+
+class Village(IndexTest):
+    extract = staticmethod(village)
 
     def test_places(self):
         self.assertEqual(
@@ -173,12 +243,10 @@ class Index(unittest.TestCase):
         self.assertEqual(1, len(self.find("b12", 1)))
 
     def test_house_numbers(self):
-        [(postcodes, packed, lat, lng)] = self.rows(
-            "select postcodes, list, lat, lng from house join street on street = id")  # fmt: skip
-        houses = house_list.unpack(packed, (lat, lng), postcodes.split("|"))
         # both ways to write the name are the same street
         # the last one has no street in its address
-        self.assertEqual([("7", "LD1 1AA"), ("9a", ""), ("11", "LD1 1AB")], [(n, code) for n, _, code in houses])
+        houses = [(number, code) for number, (code, _, _) in self.houses("St David's Road").items()]
+        self.assertEqual([("7", "LD1 1AA"), ("9a", ""), ("11", "LD1 1AB")], houses)
         self.assertEqual([("LD1 1AA",)], self.rows("select postcode from street where postcode is not null"))
         self.assertEqual([("LD1 1AA",), ("LD1 1AB",)], self.rows("select shown from postcode"))
 
@@ -207,6 +275,36 @@ class Index(unittest.TestCase):
             "amenity=fuel": {"fuel:diesel": "yes", "opening_hours": "sunrise-sunset"},
             "amenity=parking": {"access": "private"},
         }, details)  # fmt: skip
+
+
+class Addresses(IndexTest):
+    extract = staticmethod(addresses)
+
+    def test_interpolation(self):
+        houses = self.houses("Long Street")
+        calculated = {number: house for number, house in houses.items() if house[1]}
+        self.assertEqual({"3", "5", "6", "103", "106"}, set(calculated))
+        self.assertAlmostEqual(1.4, houses["6"][2], 1)
+        self.assertAlmostEqual(3.67, houses["106"][2], 1)
+        self.assertEqual("LD1 1AA", houses["6"][0])  # both ends have it
+        self.assertAlmostEqual(5, houses["4"][2], 1)  # its own point
+        self.assertEqual({"2": False, "4": True, "6": False},
+                         {number: house[1] for number, house in self.houses("Other Street").items() if number != "26"})  # fmt: skip
+
+    def test_evidence_for_the_street(self):
+        there = self.houses("Long Street")
+        for number in ("70", "72", "74", "75", "80", "83", "90"):
+            self.assertIn(number, there)
+        self.assertEqual({"73"}, set(self.houses("Mews")))
+        everywhere = [self.houses(name) for (name,) in self.rows("select name from street join house on street = id")]
+        self.assertFalse(any("92" in houses for houses in everywhere))
+
+    def test_places_without_streets(self):
+        self.assertEqual({"5"}, set(self.houses("Llandest")))
+        self.assertEqual([("Llandest",)], self.rows(
+            "select place.name from street join place on place.id = street.place where street.name = 'Llandest'"))  # fmt: skip
+        # it says which town, and no street is near
+        self.assertEqual({"91"}, set(self.houses("Testford")))
 
 
 if __name__ == "__main__":
