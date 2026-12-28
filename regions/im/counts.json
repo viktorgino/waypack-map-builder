@@ -1,6 +1,7 @@
 {
- "download_bytes": {"tiles": 4804776, "search": 430864, "routing": 1238126},
- "index": {"area": 31, "place": 1378, "street": 2232, "street_way": 6011, "house": 451, "house_cell": 629, "postcode": 1206, "poi": 4161, "detail": 3733, "name": 1412, "opening_hours": 279, "hours": 262, "hours that may differ": 11, "plugs": 40, "plugs with a power": 39},
+ "download_bytes": {"tiles": 4804776, "search": 430672, "routing": 1238126},
+ "index": {"area": 31, "place": 1378, "street": 2232, "street_way": 6011, "house": 451, "house_cell": 629, "postcode": 1206, "poi": 4160, "detail": 3733, "name": 1412, "opening_hours": 279, "hours": 262, "hours that may differ": 11, "plugs": 40, "plugs with a power": 39},
+ "points of interest": {"amenity=cafe": 113, "amenity=charging_station": 59, "amenity=community_centre": 30, "amenity=fast_food": 49, "amenity=fuel": 21, "amenity=parking": 941, "amenity=pharmacy": 21, "amenity=place_of_worship": 94, "amenity=post_box": 66, "amenity=pub": 76, "amenity=restaurant": 109, "amenity=school": 44, "amenity=shelter": 28, "amenity=social_facility": 22, "amenity=toilets": 76, "historic=archaeological_site": 119, "historic=memorial": 57, "historic=monument": 41, "historic=ruins": 72, "leisure=garden": 22, "leisure=park": 33, "leisure=pitch": 22, "leisure=sports_centre": 21, "natural=bay": 57, "natural=beach": 23, "natural=cape": 33, "natural=peak": 54, "office=company": 38, "office=lawyer": 21, "office=yes": 38, "railway=halt": 78, "railway=level_crossing": 27, "shop=beauty": 42, "shop=car": 26, "shop=car_repair": 21, "shop=charity": 20, "shop=clothes": 23, "shop=convenience": 42, "shop=hairdresser": 66, "shop=trade": 20, "tourism=artwork": 21, "tourism=attraction": 95, "tourism=camp_site": 20, "tourism=chalet": 99, "tourism=guest_house": 40, "tourism=hotel": 48, "tourism=information": 28, "tourism=museum": 21},
  "attributes": {
   "area.name:en": {"12": 1, "14": 2},
   "area.name:gv": {"8": 1, "10": 8, "12": 31, "14": 49},
