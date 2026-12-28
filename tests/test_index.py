@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from waypack import check_content, house_list, normaliser
+from waypack import check_content, house_list, index, normaliser
 
 # In the middle of Wales, so that it is inside of the region. One step is about 100 m.
 LAT, LNG, STEP = 52.3, -3.6, 0.001
@@ -158,6 +158,28 @@ def addresses():
     data.node(0.01, 5.5, addr__housenumber="90", addr__place="Testford")
     data.node(-10, 5, addr__housenumber="91", addr__place="Testford")
     data.node(-10, 7, addr__housenumber="92")
+
+    # The number belongs to the court, not to the street beside it. If the place is the town, it's the other way round.
+    data.node(0.1, 8, addr__housenumber="301", addr__place="Test Court", addr__parentstreet="Long Street")
+    house = data.node(0.1, 8.1, addr__housenumber="302", addr__place="Test Court")
+    data.relation([("node", house, "house")], type="associatedStreet", name="Long Street")
+    data.node(-10, 8, addr__housenumber="303", addr__place="Testford", addr__parentstreet="Long Street")
+    # a place with this name, but it is 13 km away, and one that isn't a village
+    data.node(120, 0, place="neighbourhood", name="The Square")
+    data.node(-10, 9, addr__housenumber="1", addr__place="The Square")
+    data.node(-10, 10, place="locality", name="Freeport")
+    data.node(-10, 10, addr__housenumber="1", addr__place="Freeport")
+    # the street of the postcode has a house with this number, and the next street isn't good enough
+    data.node(0.45, 3.5, addr__housenumber="60", addr__postcode="LD1 1AB")
+    # one street in two places, and the 4 is drawn in the other one
+    for x, name in ((5, "West"), (15, "East")):
+        data.node(-40, x, place="hamlet", name=name)
+        data.way([(-40, x - 4), (-40, x + 4)], highway="residential", name="Twin Road")
+    line("even", -40.1, (7, number("2", "Twin Road")), (8, number("8", "Twin Road")))
+    data.node(-40.1, 16, **number("4", "Twin Road"))
+    # the 12 is drawn as well, only with another name of the street
+    line("all", -20.1, (4, number("11", "Other Street")), (5, number("14", "Other Street")))
+    data.node(-20.2, 4.33, **number("12", "Other Place"))
     return data
 
 
@@ -323,15 +345,35 @@ class Addresses(IndexTest):
         self.assertAlmostEqual(3.67, houses["106"][2], 1)
         self.assertEqual("LD1 1AA", houses["6"][0])  # both ends have it
         self.assertAlmostEqual(5, houses["4"][2], 1)  # its own point
-        self.assertEqual({"2": False, "4": True, "6": False},
-                         {number: house[1] for number, house in self.houses("Other Street").items() if number != "26"})  # fmt: skip
+        self.assertEqual({"4", "13"}, {number for number, house in self.houses("Other Street").items() if house[1]})
 
     def test_evidence_for_the_street(self):
         there = self.houses("Long Street")
+    def places_of(self, street):
+        """The places that streets with this name are in, and their house numbers"""
+        return {place: [house[0] for house in house_list.unpack(packed, (0, 0), (codes or "").split("|"))]
+                for place, codes, packed in self.rows(
+                    "select place.name, postcodes, list from street join place on place.id = street.place "
+                    "join house on house.street = street.id where street.name = ?", street)}  # fmt: skip
+
+    def test_numbers(self):
+        """What the number of a house stands for, so that none of it is calculated once more"""
+        for text, numbers in (("12a", {12}), ("12-16", {12, 13, 14, 15, 16}), ("1,2;4-6", {1, 2, 4, 5, 6}),
+                              ("51-53-55", {51, 52, 53, 54, 55}), ("10a & 11b", {10, 11}), ("3+5", {3, 5}),
+                              ("12/3", {12}), ("16-12", {12, 16}), ("Unit 7", set()), ("", set())):  # fmt: skip
+            self.assertEqual(numbers, index.numbers_of(text), text)
+
+    def test_drawn_houses_win(self):
+        """Also in the next district, and next to it with another street"""
+        self.assertEqual({"West": ["2", "6", "8"], "East": ["4"]}, self.places_of("Twin Road"))
+        self.assertEqual({"Testford": ["2", "4", "6", "11", "13", "14", "26"]}, self.places_of("Other Street"))
+        self.assertEqual({"Testford": ["12"]}, self.places_of("Other Place"))
+
         for number in ("70", "72", "74", "75", "80", "83", "90"):
             self.assertIn(number, there)
         self.assertEqual({"73"}, set(self.houses("Mews")))
-        everywhere = [self.houses(name) for (name,) in self.rows("select name from street join house on street = id")]
+        names = [name for (name,) in self.rows("select distinct name from street join house on street = id")]
+        everywhere = [houses for name in names for houses in self.places_of(name).values()]
         self.assertFalse(any("92" in houses for houses in everywhere))
 
     def test_places_without_streets(self):
@@ -346,12 +388,18 @@ class Addresses(IndexTest):
         search = check_content.Search(self.result)
         self.addCleanup(search.db.close)
         far = LAT + 0.05  # 5.5 km
+        self.assertEqual(1, sum("60" in houses for houses in everywhere))
         known = {
             "addresses": [["60", "Long Street", "Testford", LAT, LNG, 500], ["99", "Long Street", "Testford", LAT, LNG, 500]],
             "postcodes": [["LD1 1AB", LAT, LNG, 500], ["LD1 1AB", far, LNG, 500]],
             "names": {"towns": [["Testford", LAT, LNG, 500], ["Test", LAT, LNG, 500]]},
             "texts": {"streets": [["street long", LAT, LNG, 1000]]},
             "positions": [["Testford", LAT, LNG], ["Llandest", LAT, LNG]],
+        self.assertEqual({"Testford": ["301", "302"]}, self.places_of("Test Court"))
+        self.assertIn("303", self.houses("Long Street"))
+        self.assertTrue({"301", "302"}.isdisjoint(self.houses("Long Street")))
+        self.assertEqual({"Testford": ["1"]}, self.places_of("The Square"))
+        self.assertEqual({"Testford": ["1"]}, self.places_of("Freeport"))
         }  # fmt: skip
         wrong, total = check_content.missing_places(search, known)
         self.assertEqual(9, total)

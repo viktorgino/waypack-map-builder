@@ -102,13 +102,18 @@ def poi_of(kind, osm, tags, names, position):
 
 def house_of(kind, osm, tags, position, street=None):
     """
-    (kind, id, number, street, place without streets, city, postcode, position)
+    (kind, id, number, street, place without streets, city, postcode, position, street that the place is at)
 
-    :param street: from a relation, if the address has none
+    :param street: from a relation that has the house as a member
     """
     street = tags.get("addr:street") or tags.get("addr:substreet") or tags.get("addr:parentstreet") or street
     place, city, postcode = (same(tags.get(f"addr:{key}")) for key in ("place", "city", "postcode"))
-    return kind, osm, same(tags.get("addr:housenumber")), same(street), place, city, postcode, position
+    # A court or an estate has numbers of its own, and this is only the street where one gets to it
+    beside = tags.get("addr:parentstreet") or street
+    if not own and not place:
+        own = beside
+    beside = None if own else beside
+    return kind, osm, same(tags.get("addr:housenumber")), same(own), place, city, postcode, position, same(beside)
 
 
 def place_of(kind, osm, tags, names, position):

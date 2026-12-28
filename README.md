@@ -220,7 +220,7 @@ The borders of countries and states are the ways of their relations (`admin_leve
 
 - Both ends have numbers without letters, in the same street, and the difference between them fits `even`, `odd`, `all` or the number that the tag has. Lines with `alphabetic` (12a to 12f) are left out: there are four in Scotland and 312 in England, and the format can only mark plain numbers as calculated.
 - The part of the line between them has at most 500 m, and 1 to 40 m for each number. In Great Britain 99 % have 1.2 to 29 m. Less than a metre means that somebody has mixed up something, once 683 numbers were on 18 m.
-- A number that is in the data itself always wins, also as a part of `9-11` or as `10a`.
+- A number that is in the data itself always wins, also as a part of `9-11`, `9,10,11` or as `10a`. It also wins if it is up to 1 km away in a street with the same name, because a street through two districts is there twice, or up to 20 m away in any other street, because then only the name of the street is written in another way.
 
 In the list of the houses these entries have the kind 2, the one for an estimated position. Navit knows it since the first version of the format: it says that the place is approximate, and doesn't use the number for the address of a place that somebody has tapped. Wales has 1,000 of them and Scotland 600. England would get up to 145,000, about 3 % of its numbers.
 
@@ -228,7 +228,7 @@ In the list of the houses these entries have the kind 2, the one for an estimate
 
 | | Right for numbers whose street was hidden | The same if all numbers around them were hidden as well |
 | --- | --- | --- |
-| The tags `addr:substreet` and `addr:parentstreet`, and relations with the street and its houses | | |
+| The tag `addr:substreet`. Without `addr:place` also `addr:parentstreet`, and relations with the street and its houses | | |
 | At least 80 % of the houses with the same postcode are in this street | 99.3 % | 97.3 % |
 | The next house is less than 20 m away | 97.5 % | 86.7 % |
 | It is the nearest street for at least 70 % of the houses with the same postcode | | 95.5 % |
@@ -238,7 +238,9 @@ In the list of the houses these entries have the kind 2, the one for an estimate
 
 That was tried with 20,000 numbers of Wales, and with other ones for the second column. It is the same in towns, villages and in the country. But the numbers that really lack a street often lack the postcode as well: better evidence than the nearest street decides about 2,800 of 9,600 in Wales. Between 50 and 100 m only half of the nearest streets are right, so these numbers have none. Such a number is never used for the town of a street, nor for the address of a point of interest.
 
-**Villages without streets:** `addr:place` instead of `addr:street` means that the houses of a place have numbers of their own. The index has a "street" with the name of the place for them, because the format has numbers only there. If the name is the one of a town, only the street is missing in the address, and it is treated like the others without one.
+If the best street already has a house with this number, the other one is left out. The next best street would be right for only 32 % of these in single trials, and for 54 % if all numbers around are hidden as well. Often it is the same house twice, or OpenStreetMap has the same number twice in a long street. Wales loses 300 numbers of 11,000 by this, they are still on the map.
+
+**Villages without streets:** `addr:place` instead of `addr:street` means that the houses of a place have numbers of their own. A court, a terrace or an industrial estate is one as well: number 3 of a court is not number 3 of the street beside it, even if that is there as `addr:parentstreet`. The index has a "street" with the name of the place for them, because the format has numbers only there. If the name is the one of a town, only the street is missing in the address, and it is treated like the others without one.
 
 ### Bridges, crossroads, lakes and small islands
 
