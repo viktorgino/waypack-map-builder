@@ -21,7 +21,7 @@ def make_tiles(region, extract, folder, name="tiles"):
     extract.write(data)
     sea.write_text('{"type": "FeatureCollection", "features": []}', encoding="utf-8")
     with open(os.devnull, "w") as nothing, redirect_stdout(nothing):
-        alerts.main("2026010101", data, facts)
+        alerts.main(region, "2026010101", data, facts)
         tiles.main(region, data, sea, sea, facts, folder, result)
     return data, result
 

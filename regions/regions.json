@@ -1,7 +1,7 @@
 {
   "countries": {
-    "GB": {"name": "United Kingdom", "drives_on": "left", "postcode": "[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}"},
-    "IM": {"name": "Isle of Man", "drives_on": "left", "postcode": "IM[0-9]{1,2} ?[0-9][A-Z]{2}"}
+    "GB": {"name": "United Kingdom", "drives_on": "left", "limits": "mph", "postcode": "[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}"},
+    "IM": {"name": "Isle of Man", "drives_on": "left", "limits": "mph", "postcode": "IM[0-9]{1,2} ?[0-9][A-Z]{2}"}
   },
   "timezone_links": {
     "Europe/Isle_of_Man": "Europe/London"

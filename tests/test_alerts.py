@@ -44,23 +44,36 @@ class Cameras(Places):
     def test_limits(self):
         """In km/h. The one of the camera itself counts more than the one of its relation."""
         self.assertEqual(
-            [{"maxspeed": 48}, {"maxspeed": 50}, {}, {"maxspeed": 64, "direction": 0}, {"maxspeed": 48, "direction": 0}, {}],
+            [{"maxspeed": 48}, {}, {"maxspeed": 64, "direction": 0}, {"maxspeed": 48, "direction": 0}, {},
+             {"maxspeed": 97, "enforcement": "average_speed"}, {"maxspeed": 80, "direction": 0}, {"direction": 0}],
             self.cameras(
                 ({"maxspeed": "30 mph"}, []),
-                ({"maxspeed": "50"}, []),
                 ({"maxspeed": "Variable"}, []),
                 ({}, [({"maxspeed": "40 mph"}, (0.001, 0))]),
                 ({"maxspeed": "30 mph"}, [({"maxspeed": "40 mph"}, (0.001, 0))]),
                 # nobody knows which one is right
                 ({}, [({"maxspeed": "30 mph"}, (0.001, 0)), ({"maxspeed": "40 mph"}, (-0.001, 0))]),
+                ({}, [({"enforcement": "average_speed", "maxspeed": "60 mph"}, (0.001, 0))]),
+                # one that can't be true, with a better one or without
+                ({"maxspeed": "50"}, [({"maxspeed": "50 mph"}, (0.001, 0))]),
+                ({}, [({"maxspeed": "96 mph"}, (0.001, 0))]),
             ),
         )
+
+    def test_units(self):
+        """Where the signs are in mph a number without a unit is mostly a forgotten "mph" """
+        for text, in_mph, in_kmh in (("30 mph", 48, 48), ("30mph", 48, 48), ("50 km/h", 50, 50), ("30", None, 30),
+                                     ("50", None, 50), ("64", 64, 64), ("80", 80, 80), ("96 mph", None, None),
+                                     ("4 mph", None, None), ("90 mph", None, None), ("0", None, None), ("200", None, None),
+                                     ("Variable", None, None), ("30;50", None, None), ("", None, None)):  # fmt: skip
+            self.assertEqual((in_mph, in_kmh), (alerts.limit_of(text, "mph"), alerts.limit_of(text, "km/h")), text)
+        self.assertEqual(48, alerts.limit_of("30", "mph", True))
 
     def test_directions(self):
         """The one in which the vehicles drive, only from a relation that says from where to where"""
         north, east = (0.001, 0), (0, 0.001)
         self.assertEqual(
-            [{"direction": 0}, {"direction": 90}, {"direction": 270}, {"direction": 0}, {}, {}, {}, {}, {}, {}],
+            [{"direction": 0}, {"direction": 90}, {"direction": 270}, {"direction": 0}, *[{}] * 9],
             self.cameras(
                 ({}, [({}, north)]),
                 # where the camera looks, which can be the front or the back of the vehicles
@@ -75,8 +88,40 @@ class Cameras(Places):
                 ({}, [({}, (0.00001, 0))]),
                 ({}, [({}, (0.02, 0))]),
                 ({}, [({"enforcement": "access"}, north)]),
+                # the camera itself says that it is for both
+                ({"direction": "both"}, [({}, north)]),
+                ({"direction": "N;S"}, [({}, north)]),
+                ({"direction": "10;190"}, [({}, north)]),
             ),
         )
+
+    def test_directions_against_the_street(self):
+        """All cameras measure to the north. The nearest streets say whether that can be true."""
+        up, one_way = 0.002, {"highway": "primary", "oneway": "yes"}
+        # (the streets as (tags, metres to the east of the camera, whether they lead to the south), whether it can be)
+        cases = [
+            ([(one_way, 5, False)], True), ([(one_way, 5, True)], False),
+            ([({"highway": "primary", "oneway": "-1"}, 5, False)], False), ([({"highway": "motorway"}, 5, True)], False),
+            ([({"highway": "motorway", "oneway": "no"}, 5, True)], True), ([({"highway": "primary"}, 5, True)], True),
+            # between the two sides of a road. In the middle it can be for each of them.
+            ([(one_way, 4, True), (one_way, -7, False)], False), ([(one_way, 4, False), (one_way, -7, True)], True),
+            ([(one_way, 4, True), (one_way, -4.5, False)], True),
+            # paths don't count, and streets that are far away neither
+            ([({"highway": "cycleway", "oneway": "yes"}, 2, True), (one_way, 5, False)], True),
+            ([(one_way, 400, True)], True),
+        ]  # fmt: skip
+        extract = Extract(LAT, LNG)
+        for i, (streets, _) in enumerate(cases):
+            north = 0.01 * i  # far enough away from the others
+            camera = extract.node({"highway": "speed_camera"}, up=north)
+            begin, end = (extract.node(up=north + side, right=1e-6) for side in (-0.0005, 0.0005))
+            extract.relation([], nodes={"device": [camera], "from": [begin], "to": [end]}, type="enforcement",
+                             enforcement="maxspeed")  # fmt: skip
+            for tags, metres, leads_south in streets:
+                ends = [extract.node(up=north + side, right=metres / 65_200) for side in (-up, up)]
+                extract.way(reversed(ends) if leads_south else ends, tags)
+        found = ["direction" in tags for tags in self.points(extract, "tec_common")]
+        self.assertEqual([can_be for _, can_be in cases], found)
 
     def test_kinds(self):
         """Cameras for the average speed and for traffic lights aren't mixed with the others"""
@@ -96,6 +141,20 @@ class Cameras(Places):
             ),
         )
 
+    def test_kinds_in_a_text(self):
+        """Mappers write it in many places"""
+        average, signals = {"enforcement": "average_speed"}, {"enforcement": "traffic_signals"}
+        texts = [
+            ({"name": "Average speed camera (SPECS)"}, average), ({"note": "SPECS"}, average), ({"notes": "SPECS"}, average),
+            ({"ref": "50mph Average Speed"}, average), ({"surveillance": "specs"}, average),
+            ({"note": "Not currently operational", "type": "average_speed"}, average),
+            ({"note": "Red Light Camera (Installed 2019)"}, signals), ({"name": "Red Light Camera"}, signals),
+            ({"name": "Camera 40mph/ red light"}, {}), ({"note": "Red Light Camera with combined speed"}, {}),
+            ({"note": "This is a fixed one and is not part of the average speed camera scheme"}, {}),
+            ({"surveillance": "public", "ref": "17"}, {}),
+        ]  # fmt: skip
+        self.assertEqual([kind for _, kind in texts], self.cameras(*((tags, []) for tags, _ in texts)))
+
     def test_member_that_the_extract_lacks(self):
         extract = Extract(LAT, LNG)
         roles = {"device": [extract.node({"highway": "speed_camera"})], "from": [extract.node()], "to": [999]}
@@ -109,7 +168,8 @@ class LevelCrossings(Places):
         ({}, None), ({"crossing:barrier": "no"}, "no"), ({"crossing:barrier": "half"}, "yes"),
         ({"crossing:barrier": "double_half"}, "yes"), ({"crossing:barrier": "full"}, "yes"),
         ({"crossing:barrier": "gates"}, "yes"), ({"crossing:barrier": "yes"}, "yes"),
-        ({"crossing:barrier": "no", "barrier": "lift_gate"}, "no"), ({"barrier": "gate"}, "yes"),
+        ({"crossing:barrier": "no", "barrier": "lift_gate"}, None), ({"barrier": "gate"}, "yes"),
+        ({"crossing:barrier": "no", "barrier": "bollard"}, "no"), ({"crossing:barrier": "half", "barrier": "gate"}, "yes"),
         ({"barrier": "bollard"}, None), ({"level_crossing": "automatic_barrier"}, "yes"),
         ({"level_crossing": "uncontrolled"}, None), ({"crossing": "uncontrolled"}, None), ({"crossing:light": "yes"}, None),
     ]  # fmt: skip
@@ -177,6 +237,17 @@ class Schools(unittest.TestCase):
             ({"maxspeed:variable": "peak_traffic"}, False),
             ({"hazard": "children"}, False),
             ({}, False),
+            # not only from Monday to Friday, only in some years, and a limit that isn't lower than the usual one
+            ({"maxspeed:conditional": "20 mph @ (07:00-19:00)"}, False),
+            ({"maxspeed:conditional": "20 mph @ (Mo-Su 10:00-18:00)"}, False),
+            ({"maxspeed:conditional": "20 mph @ (2026 Jan 05-2026 Feb 28 07:00-18:00)"}, False),
+            ({"maxspeed:conditional": "20 mph @ (2026 Jan 05-2026 Feb 28 Mo-Fr 07:00-18:00)"}, False),
+            ({"maxspeed": "20 mph", "maxspeed:conditional": "30 mph @ (Mo-Fr 09:30-15:00)"}, False),
+            # if it also counts at other times, or nobody knows when, the times alone would be wrong
+            ({"maxspeed:conditional": self.TIMES + "; 20 mph @ flashing"}, None),
+            ({"maxspeed:conditional": self.TIMES + "; 20 mph @ (Mo-Fr 12:00-13:00)"}, None),
+            ({"maxspeed:conditional": self.TIMES + "; 20 mph @ (Mo-Fr whenever)"}, None),
+            ({"maxspeed": "30 mph", "maxspeed:conditional": self.TIMES + "; 60 mph @ (22:00-06:00)"}, True),
         ]
         for i, (tags, _) in enumerate(streets):
             extract.way([extract.node(), extract.node(right=0.002)], {"highway": "residential", "name": f"S{i}"} | tags)
@@ -186,6 +257,34 @@ class Schools(unittest.TestCase):
         monday = [(510, 555), (900, 960)]
         [(_, _, times)] = week.read(found[0][1])
         self.assertEqual([(day * 1440 + begin, day * 1440 + end) for day in range(5) for begin, end in monday], times)
+
+    def test_times_and_lights(self):
+        """The first text is the one of the Isle of Man. The lights are never on at other times."""
+        texts = ["20 mph @ ((Mo-Fr 08:20-09:15, 15:10-16:30; SH off) AND signal)",
+                 "20 mph @ (Mo-Fr 08:20-09:15 AND flashing)", "20 mph @ (SH off AND flashing)"]  # fmt: skip
+        extract = Extract(LAT, LNG)
+        extract.area(amenity="school")
+        for i, text in enumerate(texts):
+            tags = {"highway": "residential", "name": f"S{i}", "maxspeed": "30 mph", "maxspeed:conditional": text}
+            extract.way([extract.node(), extract.node(right=0.002)], tags)
+        found = self.zones(extract, *(f"S{i}" for i in range(len(texts))))
+        self.assertEqual(["school_zone"] * 3, [hazard for hazard, _ in found])
+        first = "500-555,910-990,1940-1995,2350-2430,3380-3435,3790-3870,4820-4875,5230-5310,6260-6315,6670-6750!"
+        self.assertEqual([first, "500-555,1940-1995,3380-3435,4820-4875,6260-6315", None], [hours for _, hours in found])
+
+    def test_street_that_goes_on(self):
+        """With the same times it is a part of the zone, also if the school is farther away"""
+        extract = Extract(LAT, LNG)
+        extract.area(amenity="school")
+        # they begin and end so many metres to the east of the school
+        nodes = [extract.node(right=(13 + metres) / 65_200) for metres in (20, 200, 400, 600, 800)]
+        other = self.TIMES.replace("08:30", "08:00")
+        for i, text in enumerate((self.TIMES, self.TIMES, self.TIMES, other)):
+            extract.way(nodes[i : i + 2], {"highway": "tertiary", "name": f"S{i}", "maxspeed:conditional": text})
+        extract.way([extract.node(right=0.02), extract.node(right=0.03)],
+                    {"highway": "tertiary", "name": "S4", "maxspeed:conditional": self.TIMES})  # fmt: skip
+        found = [None not in zone for zone in self.zones(extract, *(f"S{i}" for i in range(5)))]
+        self.assertEqual([True, True, True, False, False], found)
 
     def test_far_from_a_school(self):
         """Lights can be some way before it, but a limit with times is only for a school right beside it"""
@@ -228,12 +327,14 @@ class Conditions(unittest.TestCase):
             "": [],
         }
         for text, expected in found.items():
-            self.assertEqual(expected, [(round(limit), condition) for limit, condition in alerts.conditions(text)], text)
+            self.assertEqual(expected, list(alerts.conditions(text, "mph" if "mph" in text else "km/h")), text)
+        self.assertEqual([(32, "lit signs")], list(alerts.conditions("20 @ lit signs", "mph")))
 
-    def test_daytime(self):
+    def test_times_of_schools(self):
         for value, expected in {"510-555,900-960": True, "510-555!": True, "0601-0831:510-555": True, "0-10080": False,
-                                "1320-1800": False, "360-1140": True, "360-1141": False, "0101-1231:": False}.items():  # fmt: skip
-            self.assertEqual(expected, alerts.is_in_daytime(value), value)
+                                "1320-1800": False, "360-1140": True, "360-1141": False, "0101-1231:": False,
+                                "6270-6900": True, "510-555,7710-7755": False}.items():  # fmt: skip
+            self.assertEqual(expected, alerts.is_for_school(value), value)
 
 
 class Railways(unittest.TestCase):

@@ -172,7 +172,7 @@ def make_part(part, steps, region, build, osm_time, inputs, work, result):
     elif part == "tiles":
         seas, alerts = (work / "sea.geojson", work / "sea-pieces.geojson"), work / "alerts.txt"
         steps.run("sea", region.id, *water, *seas)
-        steps.run("alerts", build, extract, alerts)
+        steps.run("alerts", region.id, build, extract, alerts)
         steps.run("tiles", region.id, extract, *seas, alerts, work, result)
         # The tiles are most of the download and aren't compressed any more. The other steps of a large region take hours.
         check_download([result])

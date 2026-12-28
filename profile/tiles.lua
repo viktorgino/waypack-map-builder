@@ -318,12 +318,13 @@ end
 
 -- Whether a level crossing has barriers or gates. Nearly everybody uses crossing:barrier for it.
 local function barrier()
-	local value = Find("crossing:barrier"):lower()
-	if value == "no" or value == "none" then return "no" end
+	local value, gate = Find("crossing:barrier"):lower(), Find("barrier")
+	local has_gate = gate == "gate" or gate == "lift_gate" or gate == "swing_gate"
+	-- if the two tags contradict each other nobody knows it
+	if value == "no" or value == "none" then return has_gate and "" or "no" end
 	if value == "" then
+		if has_gate then return "yes" end
 		value = Find("level_crossing"):lower()
-		local gate = Find("barrier")
-		if gate == "gate" or gate == "lift_gate" or gate == "swing_gate" then return "yes" end
 	end
 	for _, word in ipairs({ "yes", "full", "half", "gate", "barrier", "separate" }) do
 		if value:find(word, 1, true) then return "yes" end
@@ -337,7 +338,7 @@ local function write_alerts(item)
 	if item.name == "poi_level_crossing" then
 		text("barrier", barrier())
 	elseif item.name == "tec_common" then
-		local limit, direction = speed(Find("maxspeed")) or speed(known.maxspeed or ""), tonumber(known.direction)
+		local limit, direction = tonumber(known.maxspeed), tonumber(known.direction)
 		if limit then AttributeNumeric("maxspeed", limit) end
 		if direction then AttributeNumeric("direction", direction) end
 		text("enforcement", known.enforcement or "")
