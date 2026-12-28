@@ -1,5 +1,5 @@
 {
- "download_bytes": {"tiles": 4799663, "search": 429759, "routing": 1238126},
+ "download_bytes": {"tiles": 4803733, "search": 429759, "routing": 1238126},
  "index": {"area": 31, "place": 1376, "street": 2232, "street_way": 6011, "house": 451, "house_cell": 629, "postcode": 1206, "poi": 4145, "detail": 3733, "name": 1409, "opening_hours": 279, "hours": 262, "hours that may differ": 11, "plugs": 40, "plugs with a power": 39},
  "attributes": {
   "area.name:en": {"12": 1, "14": 2},
@@ -14,6 +14,7 @@
   "line.layer": {"14": 62},
   "line.name:en": {"12": 1, "14": 1},
   "line.name:gv": {"12": 3, "14": 4},
+  "line.service": {"14": 104},
   "line.tunnel": {"8": 2, "10": 2, "12": 2, "14": 2},
   "place.name:ar": {"6": 1, "8": 1, "10": 1, "12": 1, "14": 1},
   "place.name:be": {"6": 4, "8": 4, "10": 4, "12": 4, "14": 4},
@@ -39,9 +40,11 @@
   "place.name:uk": {"6": 4, "8": 4, "10": 4, "12": 4, "14": 4},
   "place.name:ur": {"6": 1, "8": 1, "10": 1, "12": 1, "14": 1},
   "place.name:zh": {"6": 1, "8": 1, "10": 1, "12": 1, "14": 1},
+  "poi.barrier": {"14": 155},
   "poi.name:en": {"14": 4},
   "poi.name:gv": {"10": 7, "12": 38, "14": 106},
   "street.bridge": {"14": 488},
+  "street.hazard": {"14": 35},
   "street.lanes": {"14": 816},
   "street.layer": {"14": 498},
   "street.maxspeed": {"14": 3909},
