@@ -55,7 +55,7 @@ def make_build(folder, region, build, name="One", search=b"words ", attribution=
     text = str(build)
     with (mock.patch.object(manifest.regions, "find", lambda _: Region),
           mock.patch.object(manifest.valhalla_tar, "read", lambda _: [tile]),
-          mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": str(1_700_000_000 + build % 1_000_000)})):  # fmt: skip
+          mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": str(1_800_000_000 + build % 1_000_000)})):  # fmt: skip
         quiet(manifest.main, region, text, f"{text[:4]}-{text[4:6]}-{text[6:8]}T20:00:00Z", package, downloads)
     return downloads
 

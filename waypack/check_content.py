@@ -11,7 +11,6 @@ import datetime
 import json
 import math
 import random
-import re
 import subprocess
 import sys
 import tempfile
@@ -23,7 +22,7 @@ from pathlib import Path
 import numpy
 import shapely
 
-from waypack import counts, house_list, lost_areas, normaliser, pmtiles, regions, vector_tile, week
+from waypack import counts, house_list, lost_areas, normaliser, opl, pmtiles, regions, vector_tile, week
 from waypack.check_package import open_search
 from waypack.normaliser import normalised
 from waypack.package import DOWNLOADS, PARTS
@@ -174,51 +173,41 @@ def read_text(extract, name_keys):
              position, whether it is a node), the administrative areas as (level, name, position of their centre), the
              other names of streets as (way, name), and the borders on land as (type in the tiles, way, a point of it)
     """
-    unescape = lambda text: re.sub("%([0-9a-f]+)%", lambda m: chr(int(m[1], 16)), text)  # noqa: E731
     nodes, ways, places, addresses, areas, streets = Nodes(), {}, [], [], [], []
     at_sea, borders = set(), {}
-    command = ["osmium", "tags-filter", "--no-progress", "-f", "opl,add_metadata=false", "-o", "-", extract,
-               "nwr/place", "nwr/addr:housenumber", "r/boundary=administrative",
-               *("w/" + key for key in name_keys)]  # fmt: skip
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
-        for text in process.stdout:
-            kind, osm, tags, members = text[0], int(text[1 : text.index(" ")]), {}, []
-            fields = {field[0]: field[1:] for field in text.rstrip("\n").split(" ")[1:] if field}
-            if fields.get("T"):
-                tags = dict(map(unescape, tag.split("=", 1)) for tag in fields["T"].split(","))
-            if kind == "n" and fields.get("x"):
-                nodes.add(osm, round(float(fields["y"]) * 1e6), round(float(fields["x"]) * 1e6))
-                members = [osm]
-            elif kind == "w":
-                members = array("q", [int(node[1:]) for node in fields.get("N", "").split(",") if node])
-                ways[osm] = members
-                if tags.get("maritime") in ("yes", "true", "1") or tags.get("natural") == "coastline":
-                    at_sea.add(osm)
-            elif kind == "r":
-                own = [member for member in fields.get("M", "").split(",") if member]
-                if tags.get("boundary") == "administrative" and tags.get("admin_level") in ("2", "3", "4"):
-                    for way in (int(member[1 : member.index("@")]) for member in own if member[0] == "w"):
-                        if way in ways and way not in at_sea and borders.get(way) != "border_country":
-                            borders[way] = "border_country" if tags["admin_level"] == "2" else "border_state"
-                for member in own:
-                    ref = int(member[1 : member.index("@")])
-                    if member[0] == "w" and ref not in ways:
-                        members = []  # it is cut off by the extract
-                        break
-                    members += [ref] if member[0] == "n" else ways[ref] if member[0] == "w" else []
-                if tags.get("boundary") == "administrative" and tags.get("name"):
-                    centre = [int(m[1 : m.index("@")]) for m in own if re.fullmatch("n.*@(admin_centre|label)", m)]
-                    positions = nodes.get(centre)[:1] or middle(nodes.get(members))
-                    areas += [(tags.get("admin_level"), tags["name"], position) for position in positions]
-            if tags.get("place"):
-                places.append((kind, osm, tags, nodes.get(members)))
-            if kind == "w" and tags.get("highway"):
-                streets += [(osm, tags[key]) for key in name_keys if tags.get(key)]
-            number, street, town = (tags.get("addr:" + key, "").strip() for key in ("housenumber", "street", "city"))
-            if number and street and town:
-                addresses += [(number, street, town, position, kind == "n") for position in nodes.get(members[:1])]
-    if process.returncode != 0:
-        raise SystemExit("osmium can't read the extract")
+    filters = ("nwr/place", "nwr/addr:housenumber", "r/boundary=administrative", *("w/" + key for key in name_keys))
+    for kind, osm, tags, fields in opl.objects(extract, *filters):
+        members = []
+        if kind == "n" and (position := opl.position(fields)):
+            nodes.add(osm, *position)
+            members = [osm]
+        elif kind == "w":
+            members = array("q", opl.nodes_of(fields))
+            ways[osm] = members
+            if tags.get("maritime") in ("yes", "true", "1") or tags.get("natural") == "coastline":
+                at_sea.add(osm)
+        elif kind == "r":
+            own = opl.members_of(fields)
+            if tags.get("boundary") == "administrative" and tags.get("admin_level") in ("2", "3", "4"):
+                for way in (ref for member, ref, _ in own if member == "w"):
+                    if way in ways and way not in at_sea and borders.get(way) != "border_country":
+                        borders[way] = "border_country" if tags["admin_level"] == "2" else "border_state"
+            for member, ref, _ in own:
+                if member == "w" and ref not in ways:
+                    members = []  # it is cut off by the extract
+                    break
+                members += [ref] if member == "n" else ways[ref] if member == "w" else []
+            if tags.get("boundary") == "administrative" and tags.get("name"):
+                centre = [ref for member, ref, role in own if member == "n" and role in ("admin_centre", "label")]
+                positions = nodes.get(centre)[:1] or middle(nodes.get(members))
+                areas += [(tags.get("admin_level"), tags["name"], position) for position in positions]
+        if tags.get("place"):
+            places.append((kind, osm, tags, nodes.get(members)))
+        if kind == "w" and tags.get("highway"):
+            streets += [(osm, tags[key]) for key in name_keys if tags.get(key)]
+        number, street, town = (tags.get("addr:" + key, "").strip() for key in ("housenumber", "street", "city"))
+        if number and street and town:
+            addresses += [(number, street, town, position, kind == "n") for position in nodes.get(members[:1])]
     middles = [(kind, way, nodes.get(ways[way][len(ways[way]) // 2 :][:1])) for way, kind in sorted(borders.items())]
     return places, addresses, areas, streets, [(kind, way, *position) for kind, way, position in middles if position]
 
@@ -488,6 +477,8 @@ def check_counts(checks, search, found, region, extract, downloads, result):
     wrong, total = counts.compare_with_extract(
         found, search.db, houses, extract, LEVELS[0], region.postcode, has_networks(region.countries[0]))  # fmt: skip
     checks.result("common things of the extract are in the map", wrong, total)
+    wrong, total = counts.compare_alerts(found, counts.of_alerts(extract), LEVELS[0])
+    checks.result("what a driver is told about is in the map", wrong, total)
 
     sizes = {part: (downloads / name).stat().st_size for part, (name, _) in DOWNLOADS.items()}
     counts.write(result, found, counts.of_index(search.db), sizes)

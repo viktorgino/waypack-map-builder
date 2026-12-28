@@ -55,7 +55,7 @@ The Isle of Man is a real region, and small enough to be built after each change
 ./test-region
 ```
 
-This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes about two minutes.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 320 MB have to be loaded for it. It needs 3 GB of memory and 3 GB of disk space.
+This runs the tests of the programs, builds the map with all checks, and puts it into `out/im/`. **It takes two to three minutes.** Only the first time it takes 10 to 15 minutes, because the image with Tilemaker and Valhalla has to be made, and 320 MB have to be loaded for it. It needs 3 GB of memory and 3 GB of disk space.
 
 - **The data is always the same,** so the map only changes if the program does. It is the extract of 1 January 2026 (6 MB), because Geofabrik keeps the ones of this day for years and deletes others after some months. Its checksum is in `test-region`.
 - **The sea** comes from `tests/isle-of-man/water-polygons.zip`. That is the part around the island of the water polygons of 24 December 2026, made with `waypack/water_part.py`. The sea is the same as with the whole file, byte by byte.
@@ -113,7 +113,7 @@ The result is the same as from a single computer. All of them need the same vers
 
 `regions/regions.json` has the list, at the moment Wales (`gb-wls`), Scotland (`gb-sct`), England (`gb-eng`) and the Isle of Man (`im`). A new one needs:
 
-1. **An entry in the list:** names, the group that it belongs to (`parent`, another entry in `groups`, and a group can be in another one), countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive and what its postcodes look like. If Valhalla says that a time zone "can't be resolved", `timezone_links` needs the name of the one that it belongs to: `Europe/Isle_of_Man` always has the same time as `Europe/London`. A region with several countries or time zones isn't possible yet, the build says so. `profile/networks.txt` needs rules for the road numbers of a new country.
+1. **An entry in the list:** names, the group that it belongs to (`parent`, another entry in `groups`, and a group can be in another one), countries, languages (the main one first), time zones, where the extract comes from, the number of its border relation in OpenStreetMap, and a new `routing_group`, so that nobody mixes its routing data with the one of another region. A new country also says on which side its people drive, whether its signs with speed limits are in `mph` or `km/h`, and what its postcodes look like. If Valhalla says that a time zone "can't be resolved", `timezone_links` needs the name of the one that it belongs to: `Europe/Isle_of_Man` always has the same time as `Europe/London`. A region with several countries or time zones isn't possible yet, the build says so. `profile/networks.txt` needs rules for the road numbers of a new country.
 2. **Its outline,** `regions/<id>/outline.geojson`, made from the border relation:
    ```sh
    curl https://api.openstreetmap.org/api/0.6/relation/58437/full > relation.osm
@@ -122,7 +122,7 @@ The result is the same as from a single computer. All of them need the same vers
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
 3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, roads and what kind of number they have, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
-4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, if a rare attribute like `min_height` is gone completely, or if a part of the download is over 20 % larger. If a change is right, a new copy has to replace the old one.
+4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, if a rare attribute like `min_height` is gone completely, or if a part of the download is over 20 % larger. Common things, and what a driver is told about, are also compared with the data, which works for the first build as well. If a change is right, a new copy has to replace the old one.
 
 ## How it works
 
@@ -132,9 +132,10 @@ The result is the same as from a single computer. All of them need the same vers
 | --- | --- |
 | `extract` | Reads the places, streets, addresses and points of interest from the data |
 | `index` | Makes the search index from them |
-| `hours` | Is started by `index`: evaluates the opening hours |
+| `hours` | Is started by `index` and `alerts`: evaluates the opening hours |
 | `plugs` | Is used by `index`: the plugs and powers of the charging stations |
 | `sea` | Cuts the sea out of the water polygons |
+| `alerts` | Finds out what Tilemaker can't know about cameras, school zones and trams, because more than one object says it |
 | `tiles` | Runs Tilemaker, and puts its tiles into the right order |
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
@@ -178,6 +179,31 @@ An object gets the types of the rule that fits best, but whatever has `building=
 
 `tunnel` is for `tunnel=yes`, not for a passage through a building. Waterways in a culvert have it as well, but below level 14 only if it is long enough to be seen there, 25 m at level 12 and 100 m at level 10. Otherwise each river would be in pieces.
 
+### Alerts for the driver
+
+An app can tell the driver about level crossings, cameras and schools in time. At level 14 the map has what it needs for that besides the point or the line. All of these are only there if OpenStreetMap is clear about them:
+
+| Attribute | Of what | Values |
+| --- | --- | --- |
+| `barrier` | level crossings (`poi_level_crossing`) | `no`, or `yes` for barriers or gates of any kind |
+| `maxspeed` | cameras (`tec_common`) | The limit in km/h: `30 mph` is 48 |
+| `direction` | cameras | Into which direction the vehicles **drive** that are measured: whole degrees from north, clockwise, 0 to 359 |
+| `enforcement` | cameras that aren't for the speed at their place | `average_speed` or `traffic_signals` |
+| `hazard` | streets | `school_zone` |
+| `hours` | streets with a `hazard` | When the zone counts, in the format of the [opening hours](#opening-hours) |
+| `service` | railways | `yard` or `siding` |
+| `tram` | light rails (`rail_light`) | yes, if it is a tram |
+
+The numbers are from Great Britain (data of November and December 2026):
+
+- **Level crossings:** 3,085 of 8,640 say something about barriers, 820 of them `no`. It is nearly always the tag `crossing:barrier`, and if `barrier=lift_gate` contradicts it there is no `barrier`. Older tags like `level_crossing=automatic_barrier` or `barrier=gate` add 17, and `crossing=uncontrolled` isn't used, because some of these have barriers. **Each street has a point of its own where it goes through a level crossing,** so an app can tell it from a street on a bridge over it. That's true for all 7,710 crossings that a street for cars goes through. 473 others are for paths only, and at 457 OpenStreetMap has no street or path at all.
+- **Cameras:** 3,505 are on the map, and 2,068 have a `maxspeed`: 1,844 say it themselves, the others get it from their relation (`type=enforcement`). A limit without a unit is in km/h in OpenStreetMap. But in a country with signs in mph most of these are a forgotten "mph", so there the number only counts if it is a sign in km/h, like 64 or 80. A limit that no sign has, like 96 mph, is left out as well.
+- **The `direction` of a camera** only comes from a relation that says from where to where, 368 have one. The tag `direction` of the camera itself isn't used for it: it says where the camera looks, and compared with the relations one in four is turned around. No `direction` means both, or that nobody knows it. It is also left out if the camera itself says that it is for both, and if the nearest street is a one-way street in the other direction (6 cameras). Then there is a mistake in OpenStreetMap, and an app would tell nobody about the camera.
+- **440 cameras are for the average speed on a longer way,** and 53 only for traffic lights. They are `tec_common` like the others, but have `enforcement`. Mappers write that into many different tags, also into names and notes. A camera for both, speed and lights, counts as one for the speed.
+- **School zones:** 490 streets. 206 say it themselves (`hazard=school_zone` or `maxspeed:variable=school_zone`). The others only have a lower limit with a condition (`maxspeed:conditional`), and a school within 500 m if the condition is a light or a sign, or within 100 m if it is a time from Monday to Friday during the day. A street that goes on with the same times is a part of the zone as well.
+- **When a school zone counts:** nearly all of the ones in Great Britain say "20 mph when the lights flash", only 7 have times. On the Isle of Man all 32 have them, with lights as well: `20 mph @ ((Mo-Fr 08:20-09:15, 15:10-16:30; SH off) AND signal)`. Then `hours` has the times, because the zone never counts outside of them. A zone without `hours` counts when the lights are on or at times that nobody knows. It is up to the app to choose the usual hours of schools.
+- **Trams:** a light rail is one if there are at least three tram stops or tram crossings (`railway=tram_stop`, `tram_crossing`, `tram_level_crossing`) somewhere in its network, and more of them than level crossings. In Great Britain that is Manchester with 885 of them, the metro of Newcastle and the Docklands Light Railway have none. The electric railway of the Isle of Man isn't one: it has 14, but also 128 level crossings, many of them on open roads. The track of a tram can also be beside the street, so it doesn't matter where it is. `railway=tram` has its own type, and tram crossings never become level crossings. But in Manchester 124 crossings of trams are tagged as level crossings, and `tram` is how an app can tell them.
+
 ### Borders
 
 The borders of countries and states are the ways of their relations (`admin_level` 2, 3 and 4). Those at sea are left out, they have the tag `maritime=yes` or are the coastline.
@@ -204,7 +230,7 @@ The log of `index` says how many places have which result. `share` in `checks.js
 
 Mappers write the power of a charger as `50 kW`, `50kW`, `50`, `50000` or `350 kW;40 kW`. `plugs` makes one text of all plugs, like `ccs:350,type2:22`, so that an app can look for "CCS with 50 kW or more". A power that can't be read or that isn't possible, like `32 A`, 150 kW for Type 2 or 2 kW for CCS, is left out, and the log of `index` lists these. The tags of OpenStreetMap are still there as well.
 
-**Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well. Tilemaker and Valhalla only get one thread for this, with several the results were different.
+**Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well, it can't be before the time of the data. Tilemaker and Valhalla only get one thread for this, with several the results were different.
 
 **A secret key doesn't belong into this repository.** `check-no-keys` looks for files that could be one, and `test-region` runs it. Git can do that before each commit: `ln -s ../../check-no-keys .git/hooks/pre-commit`
 

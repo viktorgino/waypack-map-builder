@@ -10,6 +10,8 @@ import re
 import subprocess
 from collections import Counter
 
+from waypack import opl
+
 ENOUGH = 0.7  # of what the extract has. Some of it is outside of the region, twice there, or not good enough.
 FEWER, LARGER = 0.8, 1.2  # than in the earlier build
 FEW = 10  # so many can always be missing
@@ -54,6 +56,18 @@ NUMBERED = ("highway=motorway", "highway=trunk", "highway=primary", "highway=sec
 # The same for the points of interest of the index
 IN_THE_INDEX = ("amenity=pub", "amenity=school", "amenity=place_of_worship", "amenity=fuel", "amenity=parking",
                 "shop=supermarket", "tourism=hotel")  # fmt: skip
+# For alerts there are only a few of most things, and they come from several objects. So their tags are counted in a simpler
+# way than alerts.py does it, and this is the least part of them that has to be in the tiles.
+OF_ALERTS = {
+    "poi.barrier": 0.7,
+    "poi.maxspeed": 0.7,
+    "poi.enforcement": 0.7,
+    "poi.direction": 0.5,  # some relations are for both directions, or not clear
+    "street.hazard": 0.7,
+    "street.hours": 0.7,
+    "line.service": 0.7,
+    "line.tram": 0.7,
+}
 TABLES = ("area", "place", "street", "street_way", "house", "house_cell", "postcode", "poi", "detail", "name")
 # Details that index.py has calculated, and the ones of them that count once more
 CALCULATED = {"opening_hours": "*", "hours": "*", "hours that may differ": "*!", "plugs": "*", "plugs with a power": "*:*"}
@@ -98,6 +112,51 @@ def of_extract(extract):
         else:
             ret["=".join(tag)] = int(count)
     return ret, postcodes
+
+
+def of_alerts(extract):
+    """How many objects of the extract should have the attributes for alerts, by the names of OF_ALERTS"""
+    ret, trams, crossings = Counter(), set(), set()
+    filters = ("n/railway=level_crossing,tram_stop,tram_crossing,tram_level_crossing", "n/highway=speed_camera",
+               "w/hazard=school_zone", "w/maxspeed:variable=school_zone", "w/maxspeed:conditional", "w/railway",
+               "r/type=enforcement")  # fmt: skip
+    for kind, osm, tags, fields in opl.objects(extract, *filters, alone=True):
+        railway = tags.get("railway", "")
+        if kind == "n":
+            if tags.get("highway") == "speed_camera":
+                ret["poi.maxspeed"] += re.fullmatch(r"\d+ mph|\d+ km/h", tags.get("maxspeed", "")) is not None
+                ret["poi.enforcement"] += "average_speed" in (tags.get("enforcement"), tags.get("speed_camera"))
+            elif railway == "level_crossing":
+                ret["poi.barrier"] += "crossing:barrier" in tags
+                crossings.add(osm)
+            else:
+                trams.add(osm)
+        elif kind == "r":
+            roles = [role for _, _, role in opl.members_of(fields)]
+            ret["poi.direction"] += tags.get("enforcement") == "maxspeed" and roles.count("from") == roles.count("to") == 1
+        elif "highway" in tags:
+            is_zone = "school_zone" in (tags.get("hazard"), tags.get("maxspeed:variable"))
+            condition = tags.get("maxspeed:conditional", "")
+            ret["street.hazard"] += is_zone or "flashing" in condition
+            ret["street.hours"] += is_zone and re.search(r"\(Mo-Fr \d\d:\d\d-", condition) is not None
+        if kind == "w" and railway in ("rail", "light_rail"):
+            ret["line.service"] += tags.get("service") in ("yard", "siding")
+            if railway == "light_rail":
+                # a railway that is a tram only in a town has more level crossings
+                nodes = set(opl.nodes_of(fields))
+                ret["line.tram"] += bool(nodes & trams) - bool(nodes & crossings)
+    return ret
+
+
+def compare_alerts(tiles, expected, last_level):
+    """:return: what is missing, and how many things were compared"""
+    wrong = []
+    for name, part in OF_ALERTS.items():
+        count = tiles.attributes[name, last_level]
+        # most regions have so few of them that only the last one is noticed
+        if count < part * expected[name] - FEW or count == 0 and expected[name] >= GONE:
+            wrong.append(f"{name}: {count} of {expected[name]}")
+    return wrong, len(OF_ALERTS)
 
 
 def compare_with_extract(tiles, db, houses, extract, last_level, postcode, has_networks):

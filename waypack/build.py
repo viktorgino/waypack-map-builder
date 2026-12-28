@@ -170,9 +170,10 @@ def make_part(part, steps, region, build, osm_time, inputs, work, result):
         steps.run("index", region.id, build, work / "objects.pickle", result)
         (work / "objects.pickle").unlink()
     elif part == "tiles":
-        seas = work / "sea.geojson", work / "sea-pieces.geojson"
+        seas, alerts = (work / "sea.geojson", work / "sea-pieces.geojson"), work / "alerts.txt"
         steps.run("sea", region.id, *water, *seas)
-        steps.run("tiles", region.id, extract, *seas, work, result)
+        steps.run("alerts", region.id, build, extract, alerts)
+        steps.run("tiles", region.id, extract, *seas, alerts, work, result)
         # The tiles are most of the download and aren't compressed any more. The other steps of a large region take hours.
         check_download([result])
     else:
@@ -303,6 +304,9 @@ def main():
     if not 1 <= arguments.number <= 99:
         raise SystemExit("The number of a build is between 1 and 99")
     osm_time = time_of(extract)
+    created = os.environ.get("SOURCE_DATE_EPOCH")  # for manifest.py
+    if created and time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(created))) < osm_time:
+        raise SystemExit(f"SOURCE_DATE_EPOCH={created} is before the time of the data, {osm_time}")
     build = f"{osm_time[:10].replace('-', '')}{arguments.number:02}"
     folder = arguments.output.resolve() / region.id
     # two builds at once would write into the same files

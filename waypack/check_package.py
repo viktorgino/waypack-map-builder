@@ -54,6 +54,8 @@ def check_manifest(folder):
     time = "20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-6][0-9]Z"
     need(all(re.fullmatch(time, manifest[key]) for key in ("osm_time", "created")), "wrong time")
     need(manifest["osm_time"][:10].replace("-", "") == str(manifest["build"])[:8], "build and time don't fit")
+    # both are written in the same way
+    need(manifest["created"] >= manifest["osm_time"], "the map was made before its data")
     need(manifest["languages"] and all(re.fullmatch("[A-Za-z0-9-]{1,35}", x) for x in manifest["languages"]),
          "wrong languages")  # fmt: skip
     need(manifest["countries"] and all(re.fullmatch("[A-Z]{2}", x) for x in manifest["countries"]), "wrong countries")

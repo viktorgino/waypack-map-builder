@@ -23,6 +23,7 @@ class Region:
     junction: str  # the word for a numbered exit of a motorway in the main language
     country_names: dict
     drives_on: str
+    limits: str  # the unit on the signs with speed limits, mph or km/h
     postcode: str  # what a postcode of the main country looks like, a regular expression
     routing_timezones: list  # the same as timezones, but with the names that Valhalla knows
     parent: str | None = None  # the group above it in the list, if there is one
@@ -67,6 +68,7 @@ def find(region_id):
                 **entry,
                 country_names={code: data["countries"][code]["name"] for code in entry["countries"]},
                 drives_on=countries[0]["drives_on"],
+                limits=countries[0]["limits"],
                 postcode=countries[0]["postcode"],
                 # The IANA has only one entry for zones with the same time since 1970, the other names are links to it.
                 # Valhalla stops with an error for some of them.

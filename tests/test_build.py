@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 import shutil
 import signal
 import subprocess
@@ -145,8 +146,8 @@ class Folders(unittest.TestCase):
         # the report is the same as of a build on one computer
         report = json.loads((self.output / "2026110101-report.json").read_text())
         self.assertEqual({"data.osm.pbf", "water.zip"}, set(report["inputs"]))
-        self.assertEqual({"extract", "index", "sea", "tiles", "routing", "manifest", "check_package", "check_content"},
-                         set(report["steps"]))  # fmt: skip
+        self.assertEqual({"extract", "index", "sea", "alerts", "tiles", "routing", "manifest", "check_package",
+                          "check_content"}, set(report["steps"]))  # fmt: skip
 
     def test_parts_that_do_not_fit(self):
         for part in ("search", "tiles", "routing"):
@@ -167,6 +168,13 @@ class Folders(unittest.TestCase):
         self.assertEqual(["parts", "work"], self.names())
         self.build(Steps, "--only", "finish")
         self.assertIn("car", self.names())
+
+    def test_time_before_the_data(self):
+        """A forgotten SOURCE_DATE_EPOCH of another build is noticed before the first step"""
+        with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1762030896"}):
+            with self.assertRaisesRegex(SystemExit, "1762030896 is before the time of the data, 2026-11-01"):
+                self.build()
+        self.assertFalse(self.output.exists())
 
     def test_part_that_fails(self):
         self.build(Steps, "--only", "tiles")
