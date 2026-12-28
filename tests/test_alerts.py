@@ -267,6 +267,11 @@ class Railways(unittest.TestCase):
         # two can be a mistake, and level crossings are no sign of a tram
         found = self.light_rails(["tram_stop", "tram_crossing", "level_crossing", "level_crossing"])
         self.assertCountEqual([bridge, plain, other], found)
+        # a railway that is a tram only in a town
+        found = self.light_rails(["tram_crossing"] * 3 + ["level_crossing"] * 3)
+        self.assertCountEqual([bridge, plain, other], found)
+        found = self.light_rails(["tram_crossing"] * 3 + ["level_crossing"] * 2)
+        self.assertCountEqual([bridge | tram, plain | tram, other], found)
 
 
 if __name__ == "__main__":

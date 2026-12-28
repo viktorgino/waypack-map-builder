@@ -29,7 +29,7 @@ from waypack.projection import cosine, metres, project
 
 CAMERAS = "n/highway=speed_camera", "r/type=enforcement"
 SCHOOLS = "nwr/amenity=school", "w/hazard=school_zone", "w/maxspeed:variable=school_zone", "w/maxspeed:conditional"
-TRAMS = "w/railway=light_rail,tram", "n/railway=tram_stop,tram_crossing,tram_level_crossing"
+TRAMS = ("w/railway=light_rail,tram",)  # with their nodes
 
 # Metres between the two places of a relation. If they are closer the direction is only rounding, and in a kilometre the
 # road can turn.
@@ -50,8 +50,10 @@ LIGHTS = re.compile(r"flash|light|\blit\b|sign|school", re.IGNORECASE)
 MORNING, EVENING = 6 * 60, 19 * 60  # a limit at other times is for the night, against noise
 DAY = 24 * 60
 
-# So many tram stops and crossings make a light rail a tram, because one or two can be a mistake. In Great Britain the only
-# one is the network of Manchester, with 885 of them. The metro of Newcastle and the Docklands Light Railway have none.
+# So many tram stops and crossings make a light rail a tram, because one or two can be a mistake, but only if it has fewer level
+# crossings. In Great Britain the only one is the network of Manchester, with 885 of them and 124 level crossings. The metro of
+# Newcastle and the Docklands Light Railway have none. The electric railway of the Isle of Man has 14, but 128 level crossings:
+# it is a tram in the streets of a town and a railway everywhere else, and there a driver has to be told.
 TRAM_PLACES = 3
 
 
@@ -194,7 +196,7 @@ class Schools:
 
 class Trams:
     def __init__(self):
-        self._places, self._ways, self._parents = set(), {}, {}
+        self._places, self._level_crossings, self._ways, self._parents = set(), set(), {}, {}
 
     def _network(self, node):
         """A node that is the same for all tracks that are connected"""
@@ -208,17 +210,24 @@ class Trams:
         railway = tags.get("railway", "")
         if kind == "n" and railway.startswith("tram_"):
             self._places.add(osm)
+        elif kind == "n" and railway == "level_crossing":
+            self._level_crossings.add(osm)
         elif kind == "w" and railway in ("light_rail", "tram") and members:
             self._ways[osm] = railway, members
             for node in members:
                 self._parents[self._network(node)] = self._network(members[0])
 
     def facts(self):
-        places = defaultdict(set)
+        networks = defaultdict(set)
         for _, nodes in self._ways.values():
-            places[self._network(nodes[0])] |= self._places.intersection(nodes)
+            networks[self._network(nodes[0])].update(nodes)
+        trams = set()
+        for network, nodes in networks.items():
+            places = len(self._places & nodes)
+            if places >= TRAM_PLACES and places > len(self._level_crossings & nodes):
+                trams.add(network)
         for osm, (railway, nodes) in self._ways.items():
-            if railway == "light_rail" and len(places[self._network(nodes[0])]) >= TRAM_PLACES:
+            if railway == "light_rail" and self._network(nodes[0]) in trams:
                 yield f"w{osm}", "tram", "yes"
 
 
@@ -240,7 +249,7 @@ def read(extract, date):
 def main(build, extract, result):
     facts = sorted(read(extract, build[:8]))
     # a limit is written by a stranger
-    lines = ["\t".join(fact) for fact in facts if fact[2].isprintable()]
+    lines = ["\t".join(fact) for fact in facts if fact[2].strip() and fact[2].isprintable()]
     Path(result).write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
     names = [name if value.isdigit() or name in ("maxspeed", "hours", "tram") else f"{name} {value}" for _, name, value in facts]
     print(", ".join(f"{names.count(name)} {name}" for name in sorted(set(names))) or "nothing")
