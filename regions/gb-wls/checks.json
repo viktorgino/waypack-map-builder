@@ -89,12 +89,13 @@
         "2027-03-07T15:59": "open", "2027-03-07T16:00": "closed"}]
     ]
   },
+  "routes_source": "Lengths and minutes of rome2rio.com on 28 December 2026, for the routes that have minutes",
   "routes": [
-    ["Cardiff - Swansea", 51.4816, -3.1791, 51.6214, -3.9436, 67],
+    ["Cardiff - Swansea", 51.4816, -3.1791, 51.6214, -3.9436, 67, 49],
     ["Cardiff - Penarth", 51.4816, -3.1791, 51.4386, -3.1730, 7],
     ["Cardiff - Pontypridd", 51.4816, -3.1791, 51.6020, -3.3420, 20],
     ["Newport - Cwmbran", 51.5877, -2.9984, 51.6530, -3.0210, 9],
-    ["Aberystwyth - Cardigan", 52.4150, -4.0820, 52.0830, -4.6600, 62],
+    ["Aberystwyth - Cardigan", 52.4150, -4.0820, 52.0830, -4.6600, 62, 58],
     ["Aberystwyth - Machynlleth", 52.4150, -4.0820, 52.5900, -3.8530, 29],
     ["Bangor - Caernarfon", 53.2280, -4.1280, 53.1400, -4.2700, 15],
     ["Wrexham - Bangor", 53.0460, -2.9930, 53.2280, -4.1280, 107],

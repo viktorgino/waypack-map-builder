@@ -121,6 +121,18 @@ class Content(unittest.TestCase):
                         check_content.check_sizes(checks, folder, folder / "extract", {})
                     self.assertEqual(expected, checks.failed)
 
+    def test_routes(self):
+        """A route with the right length can still be much too fast or too slow"""
+        known = {"routes": [["Without a time", 0, 0, 0, 0, 100], ["With one", 0, 0, 0, 0, 100, 60]]}
+        for minutes, expected in ((60, []), (43, []), (80, []), (37, ["known routes take the right time"]),
+                                  (97, ["known routes take the right time"])):  # fmt: skip
+            trip = {"summary": {"length": 100, "time": minutes * 60}, "legs": [{"shape": "", "maneuvers": []}]}
+            checks = check_content.Checks()
+            with (redirect_stdout(io.StringIO()), mock.patch.object(check_content, "points_of", return_value=[]),
+                  mock.patch.object(check_content, "ask_valhalla", side_effect=[[{"trip": trip}] * 2, []])):  # fmt: skip
+                check_content.check_routes(checks, None, None, known)
+            self.assertEqual(expected, checks.failed, minutes)
+
     def test_nothing_to_check(self):
         """That isn't called ok"""
         checks, output = check_content.Checks(), io.StringIO()

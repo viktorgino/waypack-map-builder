@@ -58,12 +58,17 @@
         "2027-03-07T15:59": "open"}]
     ]
   },
+  "routes_source": "Lengths and minutes of rome2rio.com on 28 December 2026, for the routes that have minutes. York - Manchester: distancecalculator.himmera.com",
   "routes": [
     ["London - Reading", 51.507, -0.128, 51.455, -0.969, 65],
     ["Birmingham - Manchester", 52.48, -1.9, 53.48, -2.243, 139],
-    ["Exeter - Penzance", 50.722, -3.53, 50.119, -5.537, 177],
+    ["Exeter - Penzance", 50.722, -3.53, 50.119, -5.537, 177, 114],
     ["Leeds - Sheffield", 53.8, -1.549, 53.381, -1.47, 61],
-    ["Liverpool - Manchester", 53.407, -2.99, 53.48, -2.243, 56]
+    ["Liverpool - Manchester", 53.407, -2.99, 53.48, -2.243, 56],
+    ["York - Manchester", 53.959, -1.081, 53.48, -2.243, 112, 81],
+    ["Newcastle - Carlisle", 54.978, -1.613, 54.895, -2.934, 95, 70],
+    ["Bristol - Exeter", 51.454, -2.588, 50.722, -3.53, 121, 88],
+    ["Norwich - Cambridge", 52.628, 1.296, 52.205, 0.119, 103, 74]
   ],
   "roads": {
     "source": "sabre-roads.org.uk says which parts of the A roads are primary routes. The points were chosen on the map.",

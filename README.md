@@ -123,7 +123,7 @@ The result is the same as from a single computer. All of them need the same vers
    ```
 3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, roads and what kind of number they have, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
 
-   `regions/<id>/known.json` has 30 to 100 more: addresses, postcodes, junctions, stations, lakes and others, each with a position from another source and how many metres the map may be away from it. Any of them can disappear because a mapper has changed something, so three may be missing, or a tenth of them if that is more. The check prints each missing one. **With more of them the build stops.**
+   `regions/<id>/known.json` has 30 to 100 more: addresses, postcodes, junctions, stations, lakes and others, each with a position from another source and how many metres the map may be away from it. Any of them can disappear because a mapper has changed something, so three may be missing, or a tenth of them if that is more. The check prints each missing one. **With more of them the build stops.** Routes can have the usual minutes behind their length, then the time of the route has to be 0.7 to 1.35 times as long.
 4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, if a rare attribute like `min_height` is gone completely, or if a part of the download is over 20 % larger. Common things, and what a driver is told about, are also compared with the data, which works for the first build as well. If a change is right, a new copy has to replace the old one.
 
 ## How it works
@@ -222,7 +222,7 @@ The borders of countries and states are the ways of their relations (`admin_leve
 - The part of the line between them has at most 500 m, and 1 to 40 m for each number. In Great Britain 99 % have 1.2 to 29 m. Less than a metre means that somebody has mixed up something, once 683 numbers were on 18 m.
 - A number that is in the data itself always wins, also as a part of `9-11` or as `10a`.
 
-In the list of the houses these entries have the kind 2, the one for an estimated position. Navit knows it since the first version of the format: it says that the place is approximate, and doesn't use the number for the address of a place that somebody has tapped. Wales has 1,000 of them, England would get about 180,000, which is 4 % of its numbers.
+In the list of the houses these entries have the kind 2, the one for an estimated position. Navit knows it since the first version of the format: it says that the place is approximate, and doesn't use the number for the address of a place that somebody has tapped. Wales has 1,000 of them and Scotland 600. England would get up to 145,000, about 3 % of its numbers.
 
 **Numbers without a street:** 11,000 in Wales, 10,000 in Scotland and 150,000 in England don't say in which street they are. The best evidence decides:
 

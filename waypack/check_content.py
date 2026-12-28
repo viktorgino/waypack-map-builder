@@ -43,6 +43,9 @@ KNOWN_ADDRESS = 300
 # something is wrong with the map. At least three may be, so that a small list isn't stricter than a large one.
 KNOWN_MISSING, FEW_MISSING = 0.1, 3
 NEAR_STREET = 1000  # metres, from a known position to the middle of the nearest street
+# Parts of the time that others give for a route. They think of other traffic than Valhalla. Without speed limits, or with
+# kilometres instead of miles, the time would be farther away.
+DRIVING_TIME = 0.7, 1.35
 LABEL = 200
 FIRST_HITS = 10
 RARE = 20  # so few lines of a type can all be too short for the next level
@@ -673,21 +676,26 @@ def points_of(line):
 def check_routes(checks, path, region, known):
     """The roads are connected, and they know the side to drive on and the time zone"""
     names, lengths = [route[0] for route in known["routes"]], [route[5] for route in known["routes"]]
+    minutes = [route[6] if len(route) > 6 else None for route in known["routes"]]
     answers = ask_valhalla(path, [
         {"action": "route", "costing": "auto", "units": "kilometers",
          "locations": [{"lat": a, "lon": b}, {"lat": c, "lon": d}]}
-        for _, a, b, c, d, _ in known["routes"]])  # fmt: skip
-    wrong, junctions = [], []
-    for name, expected, answer in zip(names, lengths, answers):
+        for _, a, b, c, d, *_ in known["routes"]])  # fmt: skip
+    wrong, slow, junctions = [], [], []
+    for name, expected, usual, answer in zip(names, lengths, minutes, answers):
         trip = answer.get("trip")
         length = trip["summary"]["length"] if trip else 0
         if not 0.88 * expected <= length <= 1.12 * expected:
             wrong.append(f"{name}: {length:.0f} instead of {expected} km {answer.get('error', '')}")
+        time = trip["summary"]["time"] / 60 if trip else 0
+        if usual and not DRIVING_TIME[0] * usual <= time <= DRIVING_TIME[1] * usual:
+            slow.append(f"{name}: {time:.0f} instead of {usual} minutes")
         if trip:
             line = points_of(trip["legs"][0]["shape"])
             turns = [line[turn["begin_shape_index"]] for turn in trip["legs"][0]["maneuvers"][1:-1]]
             junctions.append((name, turns[:: len(turns) // 5 + 1]))
     checks.result("known routes have the right length", wrong, len(names))
+    checks.result("known routes take the right time", slow, sum(time is not None for time in minutes))
 
     wrong = []
     answers = ask_valhalla(path, [

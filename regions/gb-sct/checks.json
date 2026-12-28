@@ -105,14 +105,15 @@
        {"2027-03-02T09:59": "closed", "2027-03-02T10:00": "open", "2027-03-07T17:00": "closed"}]
     ]
   },
+  "routes_source": "Lengths and minutes of rome2rio.com on 28 December 2026, for the routes that have minutes",
   "routes": [
-    ["Edinburgh - Glasgow", 55.953, -3.189, 55.861, -4.25, 76],
+    ["Edinburgh - Glasgow", 55.953, -3.189, 55.861, -4.25, 76, 55],
     ["Edinburgh - Aberdeen", 55.953, -3.189, 57.148, -2.094, 204],
     ["Glasgow - Fort William", 55.861, -4.25, 56.817, -5.112, 174],
     ["Glasgow - Oban", 55.861, -4.25, 56.415, -5.471, 155],
     ["Glasgow - Stranraer", 55.861, -4.25, 54.903, -5.028, 137],
-    ["Perth - Inverness", 56.396, -3.437, 57.478, -4.225, 181],
-    ["Dundee - Aberdeen", 56.462, -2.971, 57.148, -2.094, 107],
+    ["Perth - Inverness", 56.396, -3.437, 57.478, -4.225, 181, 132],
+    ["Dundee - Aberdeen", 56.462, -2.971, 57.148, -2.094, 107, 67],
     ["Inverness - Thurso", 57.478, -4.225, 58.594, -3.521, 177],
     ["Inverness - Ullapool", 57.478, -4.225, 57.895, -5.16, 92],
     ["Kyle of Lochalsh - Portree", 57.281, -5.714, 57.413, -6.196, 54],
@@ -121,7 +122,8 @@
     ["Lerwick - Sumburgh Airport", 60.155, -1.145, 59.881, -1.294, 40],
     ["Ullapool - Stornoway, with a ferry", 57.895, -5.16, 58.209, -6.387, 84],
     ["Oban - Craignure, with a ferry", 56.415, -5.471, 56.47, -5.7, 18],
-    ["Ardrossan - Brodick, with a ferry", 55.643, -4.81, 55.578, -5.14, 21]
+    ["Ardrossan - Brodick, with a ferry", 55.643, -4.81, 55.578, -5.14, 21],
+    ["Inverness - Fort William", 57.478, -4.225, 56.817, -5.112, 105, 90]
   ],
   "roads": {
     "source": "sabre-roads.org.uk says which parts of the A roads are primary routes. The points were chosen on the map.",

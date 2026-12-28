@@ -58,6 +58,7 @@
         "2027-03-07T17:59": "open", "2027-03-07T18:00": "closed"}]
     ]
   },
+  "routes_source": "Lengths and minutes of rome2rio.com on 28 December 2026, for the routes that have minutes",
   "routes": [
     ["Ramsey Hairpin - Governor's Bridge", 54.3136, -4.3836, 54.1719, -4.4683, 20.5],
     ["Quarterbridge - Ballacraine", 54.1558, -4.5017, 54.2028, -4.6261, 10.3],
@@ -65,7 +66,7 @@
     ["Douglas - Peel", 54.15, -4.4775, 54.221, -4.691, 17.7],
     ["Douglas - Castletown", 54.15, -4.4775, 54.074, -4.654, 16.1],
     ["Douglas - Port Erin", 54.15, -4.4775, 54.086, -4.756, 22.5],
-    ["Douglas - Ramsey", 54.15, -4.4775, 54.321, -4.384, 24.5],
+    ["Douglas - Ramsey", 54.15, -4.4775, 54.321, -4.384, 24.5, 23],
     ["Ramsey - Peel", 54.321, -4.384, 54.221, -4.691, 25.7],
     ["Ramsey - Bride", 54.321, -4.384, 54.382, -4.389, 8],
     ["Peel - Castletown", 54.221, -4.691, 54.074, -4.654, 19.3],
