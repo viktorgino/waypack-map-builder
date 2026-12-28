@@ -132,9 +132,10 @@ The result is the same as from a single computer. All of them need the same vers
 | --- | --- |
 | `extract` | Reads the places, streets, addresses and points of interest from the data |
 | `index` | Makes the search index from them |
-| `hours` | Is started by `index`: evaluates the opening hours |
+| `hours` | Is started by `index` and `alerts`: evaluates the opening hours |
 | `plugs` | Is used by `index`: the plugs and powers of the charging stations |
 | `sea` | Cuts the sea out of the water polygons |
+| `alerts` | Finds out what Tilemaker can't know about cameras, school zones and trams, because more than one object says it |
 | `tiles` | Runs Tilemaker, and puts its tiles into the right order |
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
@@ -177,6 +178,29 @@ OpenStreetMap has a place for this, the route relations, but in Great Britain ha
 An object gets the types of the rule that fits best, but whatever has `building=*` is a building as well. A garage that is mapped as a car park is there twice, as `poly_car_parking` and as `poly_building`.
 
 `tunnel` is for `tunnel=yes`, not for a passage through a building. Waterways in a culvert have it as well, but below level 14 only if it is long enough to be seen there, 25 m at level 12 and 100 m at level 10. Otherwise each river would be in pieces.
+
+### Alerts for the driver
+
+An app can tell the driver about level crossings, cameras and schools in time. At level 14 the map has what it needs for that besides the point or the line. All of these are only there if OpenStreetMap is clear about them:
+
+| Attribute | Of what | Values |
+| --- | --- | --- |
+| `barrier` | level crossings (`poi_level_crossing`) | `no`, or `yes` for barriers or gates of any kind |
+| `maxspeed` | cameras (`tec_common`) | The limit in km/h: `30 mph` is 48 |
+| `direction` | cameras | Into which direction the vehicles **drive** that are measured: whole degrees from north, clockwise, 0 to 359 |
+| `enforcement` | cameras that aren't for the speed at their place | `average_speed` or `traffic_signals` |
+| `hazard` | streets | `school_zone` |
+| `hours` | streets with a `hazard` | When the zone counts, in the format of the [opening hours](#opening-hours) |
+| `service` | railways | `yard` or `siding` |
+| `tram` | light rails (`rail_light`) | yes, if it is a tram |
+
+The numbers are from Great Britain (data of November and December 2026):
+
+- **Level crossings:** 3,087 of 8,640 say something about barriers, 822 of them `no`. It is nearly always the tag `crossing:barrier`. Older tags like `level_crossing=automatic_barrier` or `barrier=gate` add 17, and `crossing=uncontrolled` isn't used, because some of these have barriers. **Each street has a point of its own where it goes through a level crossing,** so an app can tell it from a street on a bridge over it. That's true for all 7,710 crossings that a street for cars goes through. 473 others are for paths only, and at 457 OpenStreetMap has no street or path at all.
+- **Cameras:** 3,505 are on the map. 1,860 have a `maxspeed` themselves, and 202 more get it from their relation (`type=enforcement`). The `direction` only comes from a relation that says from where to where, 375 have one. It was compared with the street beside the camera, and fits to 19 of 20 of them. The others are mostly at one-way streets that go the other way, so there somebody has made a mistake in OpenStreetMap. The tag `direction` of the camera itself isn't used: it says where the camera looks, and compared with the relations one in four is turned around. No `direction` means both, or that nobody knows it.
+- **409 cameras are for the average speed on a longer way,** and 53 only for traffic lights. They are `tec_common` like the others, but have `enforcement`. A camera for both, speed and lights, counts as one for the speed.
+- **School zones:** about 490 streets. 206 say it themselves (`hazard=school_zone` or `maxspeed:variable=school_zone`). The others only have a limit with a condition (`maxspeed:conditional`), and a school within 500 m if the condition is a light or a sign, or within 100 m if it is a time. **Nearly all of them say "20 mph when the lights flash",** only 7 have times. A zone without `hours` counts when the lights are on, and an app doesn't know when that is. It is up to the app to choose the usual hours of schools.
+- **Trams:** a light rail is one if there are at least three tram stops or tram crossings (`railway=tram_stop`, `tram_crossing`, `tram_level_crossing`) somewhere in its network. In Great Britain that is Manchester with 885 of them, the metro of Newcastle and the Docklands Light Railway have none. The track of a tram can also be beside the street, so it doesn't matter where it is. `railway=tram` has its own type, and tram crossings never become level crossings. But in Manchester 124 crossings of trams are tagged as level crossings, and `tram` is how an app can tell them.
 
 ### Borders
 
