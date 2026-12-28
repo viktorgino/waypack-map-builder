@@ -196,18 +196,31 @@ def landmarks():
     data.way([(20, 0), (20, 5)], bridge="yes", bridge__name="Test Bridge;Pont y Prawf", **road)
     data.way([(20.2, 0), (20.2, 5)], bridge="yes", bridge__name="Test Bridge;Pont y Prawf", **road)
     data.way([(30, 0), (30, 0.2)], bridge="yes", bridge__name="Small Bridge", highway="track")
-    data.way([(32, 0), (32, 0.2)], bridge="yes", bridge__name="Old Bridge", highway="track", wikidata="Q1")
+    data.way([(32, 0), (32, 0.2)], bridge="yes", bridge__name="Old Bridge", highway="track", wikipedia="en:Old")
+    data.way([(33, 0), (33, 0.2)], bridge="yes", bridge__name="Lock Bridge", highway="track", wikidata="Q1")
     data.way([(34, 0), (34, 5)], bridge="yes", bridge__name="Street Bridge", name="Street Bridge",
              highway="residential")  # fmt: skip
     data.way(square(36, 0, 5), man_made="bridge", name="Test Viaduct", name__cy="Traphont y Prawf")
     data.way([(40, 0), (40, 5)], tunnel="yes", tunnel__name="Road Tunnel", highway="primary", ref="A 3")
     data.way([(42, 0), (42, 5)], tunnel="yes", tunnel__name="Rail Tunnel", railway="rail")
+    data.way([(43, 0), (43, 5)], tunnel="yes", tunnel__name="Canal Tunnel", waterway="canal")
+    # only an outline. Through the second one goes a railway, and a short road crosses it.
+    data.way(square(44, 0, 3), man_made="tunnel", name="Outline Tunnel")
+    data.way([(45, 0), (45, 3)], tunnel="yes", highway="primary", ref="A 3")
+    data.way(square(48, 0, 3), man_made="tunnel", name="Other Outline")
+    data.way([(49, 1), (49, 1.3)], tunnel="yes", highway="service")
     data.node(50, 0, junction="yes", name="Four Lane Ends")
+    # junctions that are only a relation of their roads, the second one is found as a street already
+    roads = [data.way([(56, x), (56, x + 1)], highway="primary", ref="A 3") for x in range(2)]
+    data.relation([("way", way, "") for way in roads], type="junction", name="Test Corner")
+    data.way([(57, 0), (57, 1)], highway="primary", name="Test Roundabout", junction="roundabout")
+    data.relation([("way", roads[0], "")], type="junction", name="Test Roundabout")
     data.node(52, 0, junction="yes")
     data.way(square(20.5, -10, 2), highway="services", name="Moto Test West Services")
     # on the other side of the motorway
     data.way(square(19, -10, 0.5), highway="services", name="Moto Test West Services")
     data.way(square(60, 0, 10), natural="water", water="lake", name="Llyn Prawf")
+    data.way(square(75, 0, 4), natural="water", waterway="dock", name="Test Dock")
     data.way(square(80, 0, 1), natural="water", name="Duck Pond")
     outer = data.way(square(85, 0, 8))
     data.relation([("way", outer, "outer")], type="multipolygon", natural="water", name="Loch Test")
@@ -429,14 +442,15 @@ class Landmarks(IndexTest):
         self.assertEqual([
             ("Four Lane Ends", "junction=yes"), ("Llyn Prawf", "natural=water"), ("Loch Test", "natural=water"),
             ("Moto Test West Services", "highway=services"), ("Moto Test West Services", "highway=services"),
-            ("Old Bridge", "man_made=bridge"), ("Road Tunnel", "man_made=tunnel"), ("Test Bridge", "man_made=bridge"),
-            ("Test Viaduct", "man_made=bridge"),
+            ("Old Bridge", "man_made=bridge"), ("Outline Tunnel", "man_made=tunnel"), ("Road Tunnel", "man_made=tunnel"),
+            ("Test Bridge", "man_made=bridge"), ("Test Corner", "junction=yes"), ("Test Viaduct", "man_made=bridge"),
         ], self.rows("select poi.name, tag from poi join kind on kind.id = kind order by poi.name, tag"))  # fmt: skip
         for text in ("test bridge", "pont y prawf", "traphont prawf", "llyn prawf", "test west", "m99 services"):
             self.assertTrue(self.find(text, 2), text)
         self.assertEqual([("Test West Services",)] * 2, self.rows("select name from name where name like 'Test West%'"))
         # a service area is no street
-        self.assertEqual([("A 3",), ("M99",), ("Street Bridge",)], self.rows("select name from street order by name"))
+        self.assertEqual([("A 3",), ("M99",), ("Street Bridge",), ("Test Roundabout",)],
+                         self.rows("select name from street order by name"))  # fmt: skip
 
 
 if __name__ == "__main__":

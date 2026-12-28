@@ -107,7 +107,7 @@ class Relations:
             for kind, ref, role in relation["members"]:
                 if kind == "n" and role == wanted and ref in self._nodes:
                     return self._nodes[ref]
-        if relation["type"] != "site":
+        if relation["type"] not in ("site", "junction"):
             area = self.area(relation)
             if area is not None:
                 return inner_point(main_part(area))

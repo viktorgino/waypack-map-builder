@@ -246,8 +246,9 @@ If the best street already has a house with this number, the other one is left o
 
 These have no address and often no point in the data, but people drive to them. `landmarks` adds what isn't there already as a street or a point of interest with the same name:
 
-- **Bridges** of 50 m or more, road tunnels of the same length, and shorter ones with an article in Wikipedia. Each canal has a bridge with a name every few hundred metres, nobody would look for them.
-- **Crossroads and junctions with a name** (`junction=yes`), like "Four Lane Ends". Roundabouts have their names as streets, and the exits of motorways are found as `M4 J33`, `J33` or `M4 Junction 33`.
+- **Bridges** of 50 m or more, and shorter ones with an article in Wikipedia. Each canal has a bridge with a name every few hundred metres, nobody would look for them. Many of these have an entry in Wikidata, so that isn't enough.
+- **Tunnels** of the same length, if a road or a path goes through them. If only the outline of a tunnel has a name, there has to be a road with `tunnel=yes` in it.
+- **Crossroads and junctions with a name** (`junction=yes`, or a relation with `type=junction`), like "Four Lane Ends". Roundabouts have their names as streets, and the exits of motorways are found as `M4 J33`, `J33` or `M4 Junction 33`.
 - **Service areas** at motorways and other large roads, also as `M4 services`, and with the name on the signs, which doesn't have the company in front of it.
 - **Lakes** of 300 m or more, but no rivers, canals and docks.
 - **Islands and rocks** that only have a name on their coastline. Bays, beaches, headlands and other islands are in the data as things of their own.

@@ -38,7 +38,7 @@ JUNCTION_ROADS = {"motorway", "trunk", "primary", "secondary"}
 # landmarks.py chooses which of these are something to look for, with what is in LANDMARK_KEYS
 LANDMARKS = {"highway": {"services", "rest_area"}, "man_made": {"bridge", "tunnel"}, "natural": {"coastline", "water"}}
 LANDMARK_KEYS = ("highway", "man_made", "natural", "junction", "bridge:name", "tunnel:name", "railway", "water",
-                 "wikidata", "wikipedia", "place")  # fmt: skip
+                 "waterway", "wikipedia", "place")  # fmt: skip
 
 
 def same(text):
@@ -106,7 +106,7 @@ def house_of(kind, osm, tags, position, street=None):
 
     :param street: from a relation that has the house as a member
     """
-    street = tags.get("addr:street") or tags.get("addr:substreet") or tags.get("addr:parentstreet") or street
+    own = tags.get("addr:street") or tags.get("addr:substreet")
     place, city, postcode = (same(tags.get(f"addr:{key}")) for key in ("place", "city", "postcode"))
     # A court or an estate has numbers of its own, and this is only the street where one gets to it
     beside = tags.get("addr:parentstreet") or street
@@ -162,6 +162,9 @@ def read_relations(path):
             relation["house"] = house_of("r", o.id, tags, None)
         if is_object and is_landmark(tags, names):
             relation["landmark"] = landmark_of("r", o.id, tags, names, None)
+        elif tags.get("type") == "junction" and names:
+            relation["landmark"] = landmark_of("r", o.id, tags, names, None)
+            relation["landmark"]["tags"]["junction"] = "yes"
         if tags.get("boundary") == "administrative" and number(tags.get("admin_level")) and names:
             country = tags.get("ISO3166-1:alpha2") or tags.get("ISO3166-1")
             relation["admin"] = dict(level=number(tags.get("admin_level")), country=country)
@@ -184,7 +187,7 @@ def read_relations(path):
 def read_objects(path, index, street_of):
     """The nodes and ways with tags"""
     places, streets, houses, pois, junctions = [], [], [], [], {}
-    landmarks, number_lines = [], []
+    landmarks, tunnels, number_lines = [], [], []
     keys = POI_KEYS + ADDRESS_KEYS + ("place", "highway", "man_made", "junction", "bridge:name", "tunnel:name",
                                       "addr:interpolation")  # fmt: skip
     reader = osmium.FileProcessor(path, NODE | WAY).with_locations(index).with_filter(osmium.filter.KeyFilter(*keys))
@@ -207,6 +210,8 @@ def read_objects(path, index, street_of):
             junctions[o.id] = dict(names=names, ref=tags.get("ref"), position=position, roads=Counter())
         if kind == "w" and highway:
             ref = tags.get("ref")
+            if line and tags.get("tunnel") == "yes":
+                tunnels.append(line)
             if line and (names or ref):
                 streets.append((o.id, names, ref, highway, line, tags.get("postal_code")))
             if ref and highway in JUNCTION_ROADS:
@@ -221,7 +226,7 @@ def read_objects(path, index, street_of):
         if is_poi(tags, names):
             pois.append(poi_of(kind, o.id, tags, names, position))
     return dict(places=places, streets=streets, houses=houses, pois=pois, junctions=junctions, landmarks=landmarks,
-                number_lines=number_lines)  # fmt: skip
+                tunnels=tunnels, number_lines=number_lines)  # fmt: skip
 
 
 def read_members(path, index, relations):
@@ -260,8 +265,8 @@ def main(path, result):
     file.unlink(missing_ok=True)
     time = osmium.io.Reader(path).header().get("osmosis_replication_timestamp", "")
     objects |= dict(relations=relations, ways=ways, nodes=nodes, time=time)
-    for name in ("places", "streets", "houses", "pois", "junctions", "landmarks", "number_lines", "relations", "ways",
-                 "nodes"):  # fmt: skip
+    for name in ("places", "streets", "houses", "pois", "junctions", "landmarks", "tunnels", "number_lines", "relations",
+                 "ways", "nodes"):  # fmt: skip
         print(f"{len(objects[name])} {name}")
     with open(result, "wb") as file:
         pickle.dump(objects, file, protocol=pickle.HIGHEST_PROTOCOL)
