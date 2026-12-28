@@ -54,7 +54,7 @@
       ["Windermere", 54.3583, -2.9361, 9000, "natural=water"],
       ["Ullswater", 54.5775, -2.875, 6000, "natural=water"],
       ["Kielder Water", 55.1833, -2.5, 5000, "natural=water"],
-      ["Rutland Water", 52.6667, -0.6667, 3000, "natural=water"]
+      ["Rutland Water", 52.6667, -0.6667, 5000, "natural=water"]
     ],
     "islands": [
       ["Lundy", 51.18, -4.67, 3000, "place=island"],
