@@ -1,13 +1,15 @@
 """An invented village, from the data of OpenStreetMap to the index: extract.py and index.py together"""
 
+import io
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
-from waypack import house_list, normaliser
+from waypack import check_content, house_list, normaliser
 
 # In the middle of Wales, so that it is inside of the region. One step is about 100 m.
 LAT, LNG, STEP = 52.3, -3.6, 0.001
@@ -338,6 +340,33 @@ class Addresses(IndexTest):
             "select place.name from street join place on place.id = street.place where street.name = 'Llandest'"))  # fmt: skip
         # it says which town, and no street is near
         self.assertEqual({"91"}, set(self.houses("Testford")))
+
+    def test_known_places(self):
+        """The check says exactly what is missing or somewhere else, and only stops if it is more than a few"""
+        search = check_content.Search(self.result)
+        self.addCleanup(search.db.close)
+        far = LAT + 0.05  # 5.5 km
+        known = {
+            "addresses": [["60", "Long Street", "Testford", LAT, LNG, 500], ["99", "Long Street", "Testford", LAT, LNG, 500]],
+            "postcodes": [["LD1 1AB", LAT, LNG, 500], ["LD1 1AB", far, LNG, 500]],
+            "names": {"towns": [["Testford", LAT, LNG, 500], ["Test", LAT, LNG, 500]]},
+            "texts": {"streets": [["street long", LAT, LNG, 1000]]},
+            "positions": [["Testford", LAT, LNG], ["Llandest", LAT, LNG]],
+        }  # fmt: skip
+        wrong, total = check_content.missing_places(search, known)
+        self.assertEqual(9, total)
+        self.assertEqual([
+            "address 99 Long Street, Testford: nothing",
+            "postcode LD1 1AB: the nearest is 5.5 km away",
+            "towns: Test: nothing",
+            f"position {LAT}, {LNG}, it is in Testford: nothing",
+        ], wrong)  # fmt: skip
+        for entries, failed in ((3, False), (4, True)):
+            known = {"names": {"towns": [["Test", LAT, LNG, 500]] * entries}, "texts": {}, "positions": []}
+            checks, output = check_content.Checks(), io.StringIO()
+            with redirect_stdout(output):
+                check_content.check_known_places(checks, search, known)
+            self.assertEqual((failed, entries), (bool(checks.failed), output.getvalue().count("missing: towns: Test")))
 
 
 class Landmarks(IndexTest):

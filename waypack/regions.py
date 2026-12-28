@@ -52,6 +52,11 @@ class Region:
         with open(self.folder / "checks.json", encoding="utf-8") as file:
             return json.load(file)
 
+    def known(self):
+        """Addresses, postcodes, junctions, stations and others that a map has to find, from other sources"""
+        with open(self.folder / "known.json", encoding="utf-8") as file:
+            return json.load(file)
+
 
 def load():
     """The whole list as it is in the file"""

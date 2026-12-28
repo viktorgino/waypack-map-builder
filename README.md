@@ -122,6 +122,8 @@ The result is the same as from a single computer. All of them need the same vers
        --entrypoint python3 waypack-map-builder -m waypack.outline gb-wls /relation.osm
    ```
 3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, roads and what kind of number they have, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
+
+   `regions/<id>/known.json` has 30 to 100 more: addresses, postcodes, junctions, stations, lakes and others, each with a position from another source and how many metres the map may be away from it. Any of them can disappear because a mapper has changed something, so three may be missing, or a tenth of them if that is more. The check prints each missing one. **With more of them the build stops.**
 4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, if a rare attribute like `min_height` is gone completely, or if a part of the download is over 20 % larger. Common things, and what a driver is told about, are also compared with the data, which works for the first build as well. If a change is right, a new copy has to replace the old one.
 
 ## How it works
@@ -142,7 +144,7 @@ The result is the same as from a single computer. All of them need the same vers
 | `routing` | Runs Valhalla, and puts its tiles into one file |
 | `manifest` | Compresses the files for the download, and describes everything |
 | `check_package` | Checks the files like an app has to do before it opens them |
-| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, counties, routes and road numbers, the sea, borders, the areas in 500 random tiles, opening hours, how much there is of everything, the size |
+| `check_content` | Checks that nothing is missing: all places, 1,000 random addresses, known towns, addresses, junctions and stations, counties, routes and road numbers, the sea, borders, the areas in 500 random tiles, opening hours, how much there is of everything, the size |
 
 What is on the map is decided in `profile/`: `rules.txt` says which tags become which type, `levels.txt` from which zoom level a type and its name are there, and `tiles.lua` does it. Names are there as they are on site, and in the languages of the region and in English where these are different. Towns and cities also have the names in the other languages of Navit, `languages.txt`.
 

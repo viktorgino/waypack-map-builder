@@ -1,0 +1,115 @@
+{
+  "source": "Addresses: ratings of the Food Standards Agency, 28 December 2026. Postcodes: ONS Postcode Directory, by postcodes.io. Both under the Open Government Licence v3.0. Everything else: the coordinates in the articles of the English Wikipedia about these things. Nothing is from OpenStreetMap.",
+  "addresses": [
+    ["11", "New Road", "Brighton", 50.8236, -0.1397, 300],
+    ["2", "Percival Road", "Bristol", 51.4602, -2.6229, 300],
+    ["101", "Moorhouse Road", "Carlisle", 54.8959, -2.981, 300],
+    ["43", "Trinity Square", "London", 51.5105, -0.0767, 300],
+    ["38", "South Street", "Exeter", 50.7207, -3.5297, 300],
+    ["3", "St Helens Street", "Ipswich", 52.0574, 1.1604, 300],
+    ["7", "Lime Street", "Liverpool", 53.4085, -2.9787, 300],
+    ["15", "James Street", "Liverpool", 53.4047, -2.9913, 300],
+    ["15", "Yewdale Road", "Coniston", 54.3697, -3.0756, 300],
+    ["882", "Wilmslow Road", "Manchester", 53.4081, -2.2205, 300],
+    ["190", "Cheetham Hill Road", "Manchester", 53.4956, -2.2379, 300],
+    ["100", "Grey Street", "Newcastle upon Tyne", 54.9727, -1.612, 300],
+    ["1", "Carrington Street", "Nottingham", 52.9495, -1.1479, 300],
+    ["55", "Norfolk Street", "Sheffield", 53.3811, -1.4669, 300],
+    ["529", "Babbacombe Road", "Torquay", 50.4626, -3.5186, 300],
+    ["3", "Museum Street", "York", 53.9609, -1.0858, 300],
+    ["450", "Scalby Road", "Scarborough", 54.2961, -0.4418, 300],
+    ["54", "Market Place", "Thirsk", 54.2325, -1.3414, 300],
+    ["75", "Trafalgar Road", "London", 51.4839, 0.0005, 300],
+    ["42", "High Street", "Portsmouth", 50.8443, -1.0676, 300]
+  ],
+  "postcodes": [
+    ["M2 5DB", 53.4793, -2.2446, 300],
+    ["YO1 9QN", 53.9597, -1.0856, 300],
+    ["LN2 1JD", 53.2319, -0.5392, 300],
+    ["BS1 5TR", 51.4526, -2.6021, 300],
+    ["L3 1DL", 53.4076, -2.999, 300],
+    ["LS1 1UR", 53.8022, -1.5485, 300],
+    ["S1 2HH", 53.3804, -1.4699, 300],
+    ["NE1 8QH", 54.9784, -1.6106, 300],
+    ["NR2 1NH", 52.6286, 1.2916, 300],
+    ["PL1 2AA", 50.3696, -4.143, 300],
+    ["CA3 8QG", 54.8975, -2.9346, 300],
+    ["EX1 1ED", 50.7207, -3.5301, 300],
+    ["DH1 5TS", 54.7894, -1.5874, 300],
+    ["SW1A 1AA", 51.501, -0.1416, 300]
+  ],
+  "names": {
+    "bridges": [
+      ["Severn Bridge", 51.6092, -2.6383, 2000],
+      ["Humber Bridge", 53.7064, -0.45, 1500],
+      ["Clifton Suspension Bridge", 51.4549, -2.6279, 800],
+      ["Tyne Bridge", 54.968, -1.606, 800],
+      ["Tamar Bridge", 50.4081, -4.2034, 800],
+      ["Ribblehead Viaduct", 54.2104, -2.3702, 800],
+      ["Blackwall Tunnel", 51.5044, -0.0031, 1500],
+      ["Kingsway Tunnel", 53.413, -3.01, 2500],
+      ["Hanger Lane Gyratory", 51.5211, -0.2917, 1500]
+    ],
+    "nature": [
+      ["Windermere", 54.3583, -2.9361, 9000],
+      ["Ullswater", 54.5775, -2.875, 6000],
+      ["Kielder Water", 55.1833, -2.5, 5000],
+      ["Rutland Water", 52.6667, -0.6667, 3000],
+      ["Scafell Pike", 54.4542, -3.2116, 800],
+      ["Lundy", 51.18, -4.67, 3000],
+      ["Flamborough Head", 54.116, -0.083, 1500],
+      ["Beachy Head", 50.7375, 0.2475, 1500],
+      ["Kynance Cove", 49.974, -5.23, 800],
+      ["Durdle Door", 50.6211, -2.277, 800],
+      ["Brownsea Island", 50.6917, -1.9722, 2000],
+      ["Burgh Island", 50.2797, -3.9003, 800]
+    ],
+    "junctions": [
+      ["M6 J6", 52.5101, -1.8638, 1200],
+      ["M1 J21A", 52.6358, -1.218, 1200],
+      ["M5 J20", 51.4322, -2.8387, 1200],
+      ["M62 J24", 53.6717, -1.8332, 1200],
+      ["M56 J7", 53.3627, -2.3856, 1200],
+      ["M11 J8", 51.8717, 0.1992, 1200],
+      ["M6 J44", 54.9301, -2.9463, 1200],
+      ["M5 J29", 50.7288, -3.4624, 1200],
+      ["M1 J33", 53.3985, -1.3498, 1200],
+      ["M55 J1", 53.8008, -2.7167, 1200]
+    ]
+  },
+  "texts": {
+    "services": [
+      ["Tebay Services", 54.45, -2.608, 800],
+      ["Keele Services", 52.9939, -2.2905, 800],
+      ["Woolley Edge Services", 53.6226, -1.5494, 800],
+      ["Wetherby Services", 53.947, -1.368, 800],
+      ["Exeter Services", 50.7161, -3.4641, 800]
+    ],
+    "stations and airports": [
+      ["York station", 53.9583, -1.093, 800],
+      ["Manchester Piccadilly", 53.477, -2.23, 800],
+      ["Bristol Temple Meads", 51.449, -2.58, 800],
+      ["Lincoln station", 53.226, -0.539, 800],
+      ["Newcastle station", 54.9684, -1.617, 800],
+      ["Penzance station", 50.122, -5.533, 800],
+      ["Manchester Airport", 53.3539, -2.275, 2500],
+      ["Leeds Bradford Airport", 53.8661, -1.6608, 2000]
+    ],
+    "sights": [
+      ["York Minster", 53.9619, -1.0819, 800],
+      ["Lincoln Cathedral", 53.2344, -0.5361, 800],
+      ["British Museum", 51.5194, -0.1269, 800],
+      ["Durham Cathedral", 54.7736, -1.5761, 800],
+      ["Tower Bridge", 51.5056, -0.0753, 800]
+    ]
+  },
+  "positions": [
+    ["York", 53.9583, -1.093],
+    ["Manchester", 53.477, -2.23],
+    ["Bristol", 51.449, -2.58],
+    ["Lincoln", 53.226, -0.539],
+    ["Newcastle upon Tyne", 54.9684, -1.617],
+    ["Penzance", 50.122, -5.533],
+    ["Leeds", 53.794, -1.547]
+  ]
+}

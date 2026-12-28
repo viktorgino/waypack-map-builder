@@ -1,0 +1,97 @@
+{
+  "source": "Addresses: ratings of the Food Standards Agency, 28 December 2026. Postcodes: ONS Postcode Directory, by postcodes.io. Both under the Open Government Licence v3.0. Everything else: the coordinates in the articles of the English Wikipedia about these things. Nothing is from OpenStreetMap.",
+  "addresses": [
+    ["164", "Union Street", "Aberdeen", 57.1453, -2.1042, 300],
+    ["58", "Victoria Road", "Dundee", 56.4654, -2.9699, 300],
+    ["64", "High Street", "Arbroath", 56.5581, -2.5814, 300],
+    ["18", "Greenside Place", "Edinburgh", 55.9569, -3.1853, 300],
+    ["2", "Leven Street", "Edinburgh", 55.9419, -3.2028, 300],
+    ["30", "George Square", "Edinburgh", 55.9427, -3.1888, 300],
+    ["46", "Drysdale Street", "Alloa", 56.116, -3.7912, 300],
+    ["65", "Hillhead Street", "Glasgow", 55.8732, -4.2883, 300],
+    ["2", "Castle Street", "Glasgow", 55.8625, -4.2364, 300],
+    ["119", "Gorbals Street", "Glasgow", 55.851, -4.2532, 300],
+    ["139", "Main Street", "Rutherglen", 55.8285, -4.2141, 300],
+    ["8", "Laing Street", "Kirkwall", 58.9831, -2.9579, 300],
+    ["1", "Bishops Road", "Inverness", 57.4731, -4.2308, 300],
+    ["25", "Church Street", "Johnstone", 55.8351, -4.5127, 300],
+    ["12", "Stewart Avenue", "Bo'ness", 56.0158, -3.608, 300]
+  ],
+  "postcodes": [
+    ["EH1 1YJ", 55.9503, -3.1904, 300],
+    ["G2 3EX", 55.8649, -4.2611, 300],
+    ["IV3 5NX", 57.4735, -4.2334, 300],
+    ["AB10 1QT", 57.1454, -2.1038, 300],
+    ["DD1 2NU", 56.4654, -2.9699, 300],
+    ["PH1 5PH", 56.3967, -3.4262, 300],
+    ["ZE1 0HB", 60.1545, -1.1464, 300],
+    ["KW15 1NY", 58.9815, -2.9568, 300],
+    ["FK10 1JL", 56.1157, -3.7911, 300],
+    ["DG1 2DD", 55.0698, -3.6067, 300]
+  ],
+  "names": {
+    "bridges": [
+      ["Forth Road Bridge", 56.0017, -3.4041, 2000],
+      ["Queensferry Crossing", 56.0046, -3.4124, 2000],
+      ["Skye Bridge", 57.2796, -5.7397, 800],
+      ["Tay Road Bridge", 56.4536, -2.9497, 2000],
+      ["Erskine Bridge", 55.9133, -4.4721, 1500],
+      ["Glenfinnan Viaduct", 56.8763, -5.4319, 800],
+      ["Clyde Tunnel", 55.8687, -4.3312, 800]
+    ],
+    "nature": [
+      ["Loch Ness", 57.3, -4.45, 20000],
+      ["Loch Lomond", 56.0667, -4.5833, 20000],
+      ["Loch Awe", 56.2978, -5.235, 20000],
+      ["Loch Morar", 56.95, -5.6722, 8000],
+      ["Ben Nevis", 56.7968, -5.0035, 800],
+      ["Isle of May", 56.1858, -2.5575, 1500],
+      ["Staffa", 56.4361, -6.3403, 800],
+      ["Ailsa Craig", 55.2519, -5.1164, 1500],
+      ["Bass Rock", 56.0778, -2.6403, 800],
+      ["Iona", 56.33, -6.41, 3000],
+      ["Sandwood Bay", 58.5396, -5.0623, 800],
+      ["Dunnet Head", 58.6569, -3.3769, 2500],
+      ["Cape Wrath", 58.62, -5, 3000]
+    ],
+    "junctions": [
+      ["M9 J8", 56.043, -3.815, 1200],
+      ["M74 J13", 55.5034, -3.6957, 1200],
+      ["M90 J6", 56.208, -3.436, 1200],
+      ["M80 J4", 55.922, -4.063, 1200],
+      ["M73 J2", 55.853, -4.0898, 1200],
+      ["M74 J4", 55.8326, -4.1009, 1200]
+    ]
+  },
+  "texts": {
+    "services": [
+      ["Abington Services", 55.5068, -3.6948, 800],
+      ["Harthill Services", 55.8634, -3.7583, 800],
+      ["Kinross Services", 56.2096, -3.4393, 800],
+      ["Stirling Services", 56.0762, -3.9216, 800]
+    ],
+    "stations and airports": [
+      ["Glasgow Central", 55.8603, -4.2581, 800],
+      ["Edinburgh Waverley", 55.9521, -3.1893, 800],
+      ["Inverness station", 57.48, -4.223, 800],
+      ["Aberdeen station", 57.1436, -2.0985, 800],
+      ["Mallaig station", 57.0056, -5.8302, 800],
+      ["Edinburgh Airport", 55.95, -3.3725, 2000],
+      ["Glasgow Airport", 55.8719, -4.4331, 2000]
+    ],
+    "sights": [
+      ["Edinburgh Castle", 55.9486, -3.2008, 800],
+      ["Stirling Castle", 56.1239, -3.9478, 800],
+      ["Urquhart Castle", 57.324, -4.442, 800],
+      ["Falkirk Wheel", 56.0003, -3.8417, 800]
+    ]
+  },
+  "positions": [
+    ["Glasgow", 55.8603, -4.2581],
+    ["Edinburgh", 55.9521, -3.1893],
+    ["Inverness", 57.48, -4.223],
+    ["Aberdeen", 57.1436, -2.0985],
+    ["Mallaig", 57.0056, -5.8302],
+    ["Oban", 56.4121, -5.4749]
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "source": "Addresses: ratings of the Food Standards Agency, 28 December 2026. Postcodes: ONS Postcode Directory, by postcodes.io. Both under the Open Government Licence v3.0. Everything else: the coordinates in the articles of the English Wikipedia about these things. Nothing is from OpenStreetMap.",
+  "addresses": [
+    ["79", "Chepstow Road", "Newport", 51.5905, -2.9827, 300],
+    ["23", "Churchill Way", "Cardiff", 51.4816, -3.1722, 300],
+    ["58", "Cathedral Road", "Cardiff", 51.4855, -3.1936, 300],
+    ["148", "Newport Road", "Cardiff", 51.4897, -3.157, 300],
+    ["63", "High Street", "Cowbridge", 51.4624, -3.4495, 300],
+    ["17", "East Parade", "Rhyl", 53.3229, -3.49, 300],
+    ["11", "Bridge Street", "Llangollen", 52.9701, -3.1691, 300],
+    ["15", "Craig Y Don Parade", "Llandudno", 53.3219, -3.809, 300],
+    ["56", "Castle Street", "Beaumaris", 53.2625, -4.0938, 300],
+    ["3", "Garth Road", "Builth Wells", 52.1491, -3.4065, 300],
+    ["15", "Cross Street", "Abergavenny", 51.8211, -3.0179, 300],
+    ["47", "High Street", "Crickhowell", 51.8581, -3.1377, 300],
+    ["706", "Mumbles Road", "Swansea", 51.5716, -3.9893, 300],
+    ["114", "Lammas Street", "Carmarthen", 51.8563, -4.3097, 300],
+    ["23", "Victoria Street", "Tenby", 51.6694, -4.7023, 300],
+    ["109", "Main Street", "Pembroke", 51.6745, -4.9113, 300],
+    ["42", "Broad Street", "Welshpool", 52.6603, -3.149, 300],
+    ["61", "Great Darkgate Street", "Aberystwyth", 52.4139, -4.0869, 300],
+    ["5", "St Anne's Square", "Barmouth", 52.7222, -4.0543, 300],
+    ["3", "Newport Road", "Fishguard", 51.9955, -4.9681, 300]
+  ],
+  "postcodes": [
+    ["CF10 4UW", 51.4696, -3.1632, 300],
+    ["SA1 3SN", 51.6137, -3.9484, 300],
+    ["NP20 4UR", 51.5888, -3.006, 300],
+    ["LL57 1DT", 53.2273, -4.1268, 300],
+    ["SY23 3FL", 52.4178, -4.0653, 300],
+    ["LL11 1RR", 53.0472, -2.9972, 300],
+    ["SA61 2DA", 51.8016, -4.97, 300],
+    ["LD2 3AR", 52.1493, -3.408, 300],
+    ["CF83 1JQ", 51.5732, -3.2198, 300],
+    ["SA31 1JP", 51.8556, -4.3053, 300]
+  ],
+  "names": {
+    "bridges": [
+      ["Britannia Bridge", 53.2164, -4.1858, 800],
+      ["Pontcysyllte Aqueduct", 52.9706, -3.0878, 800],
+      ["Newport Transporter Bridge", 51.5706, -2.9856, 800]
+    ],
+    "nature": [
+      ["Worms Head", 51.5641, -4.3198, 800],
+      ["Three Cliffs Bay", 51.5686, -4.1152, 800],
+      ["Barafundle Bay", 51.6182, -4.9043, 800],
+      ["Great Orme", 53.3333, -3.8556, 2500],
+      ["South Stack", 53.3068, -4.6988, 800],
+      ["Pen y Fan", 51.8833, -3.4368, 800],
+      ["Snowdon", 53.0685, -4.0762, 1000],
+      ["Llyn Padarn", 53.1253, -4.1294, 2000],
+      ["Llyn Tegid", 52.8833, -3.6333, 4000],
+      ["Lake Vyrnwy", 52.78, -3.5, 5000],
+      ["Skomer", 51.7375, -5.295, 1500],
+      ["Bardsey Island", 52.76, -4.79, 1500],
+      ["Puffin Island", 53.3185, -4.0296, 800]
+    ]
+  },
+  "texts": {
+    "junctions and services": [
+      ["M4 J33", 51.5063, -3.3054, 800],
+      ["Culverhouse Cross", 51.4657, -3.2704, 800],
+      ["Brynglas Tunnels", 51.6033, -2.9974, 800],
+      ["Magor Services", 51.5879, -2.8371, 800],
+      ["Pont Abraham Services", 51.7475, -4.0658, 800]
+    ],
+    "stations and airports": [
+      ["Cardiff Central", 51.4755, -3.178, 800],
+      ["Swansea station", 51.6253, -3.9409, 800],
+      ["Aberystwyth station", 52.4139, -4.0816, 800],
+      ["Wrexham General", 53.0508, -3.0014, 800],
+      ["Holyhead station", 53.308, -4.631, 800],
+      ["Cardiff Airport", 51.3967, -3.3433, 2000]
+    ],
+    "sights": [
+      ["Conwy Castle", 53.28, -3.8256, 800],
+      ["Caernarfon Castle", 53.1393, -4.2769, 800],
+      ["Pembroke Castle", 51.6769, -4.9206, 800],
+      ["Portmeirion", 52.9131, -4.0992, 800]
+    ]
+  },
+  "positions": [
+    ["Cardiff", 51.4755, -3.178],
+    ["Swansea", 51.6253, -3.9409],
+    ["Aberystwyth", 52.4139, -4.0816],
+    ["Wrexham", 53.0508, -3.0014],
+    ["Newport", 51.5888, -3.0004],
+    ["Tenby", 51.6725, -4.7067]
+  ]
+}
