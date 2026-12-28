@@ -1,5 +1,5 @@
 {
- "download_bytes": {"tiles": 117299500, "search": 7326484, "routing": 37451297},
+ "download_bytes": {"tiles": 117299560, "search": 7326484, "routing": 37451297},
  "index": {"area": 902, "place": 5545, "street": 55731, "street_way": 108300, "house": 10520, "house_cell": 14816, "postcode": 32949, "poi": 73359, "detail": 80061, "name": 22285, "opening_hours": 8861, "hours": 8646, "hours that may differ": 245, "plugs": 100, "plugs with a power": 92},
  "attributes": {
   "area.name:cy": {"4": 5, "6": 33, "8": 167, "10": 769, "12": 969, "14": 1973},
@@ -51,9 +51,9 @@
   "place.name:zh": {"4": 2, "6": 3, "8": 4, "10": 4, "12": 4, "14": 4},
   "place.name:zh-Hans": {"4": 1, "6": 1, "8": 1, "10": 1, "12": 1, "14": 1},
   "place.name:zh-Hant": {"4": 1, "6": 1, "8": 1, "10": 1, "12": 1, "14": 1},
-  "poi.barrier": {"14": 214},
+  "poi.barrier": {"14": 212},
   "poi.direction": {"14": 4},
-  "poi.enforcement": {"14": 21},
+  "poi.enforcement": {"14": 24},
   "poi.maxspeed": {"14": 86},
   "poi.name:cy": {"10": 117, "12": 117, "14": 3256},
   "poi.name:en": {"10": 8, "12": 8, "14": 1076},
