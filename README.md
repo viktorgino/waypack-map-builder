@@ -133,6 +133,7 @@ The result is the same as from a single computer. All of them need the same vers
 | `extract` | Reads the places, streets, addresses and points of interest from the data |
 | `index` | Makes the search index from them |
 | `interpolation` | Is used by `index`: the house numbers between two known ones |
+| `landmarks` | Is used by `index`: bridges, tunnels, crossroads, service areas, lakes and small islands |
 | `hours` | Is started by `index` and `alerts`: evaluates the opening hours |
 | `plugs` | Is used by `index`: the plugs and powers of the charging stations |
 | `sea` | Cuts the sea out of the water polygons |
@@ -236,6 +237,16 @@ In the list of the houses these entries have the kind 2, the one for an estimate
 That was tried with 20,000 numbers of Wales, and with other ones for the second column. It is the same in towns, villages and in the country. But the numbers that really lack a street often lack the postcode as well: better evidence than the nearest street decides about 2,800 of 9,600 in Wales. Between 50 and 100 m only half of the nearest streets are right, so these numbers have none. Such a number is never used for the town of a street, nor for the address of a point of interest.
 
 **Villages without streets:** `addr:place` instead of `addr:street` means that the houses of a place have numbers of their own. The index has a "street" with the name of the place for them, because the format has numbers only there. If the name is the one of a town, only the street is missing in the address, and it is treated like the others without one.
+
+### Bridges, crossroads, lakes and small islands
+
+These have no address and often no point in the data, but people drive to them. `landmarks` adds what isn't there already as a street or a point of interest with the same name:
+
+- **Bridges** of 50 m or more, road tunnels of the same length, and shorter ones with an article in Wikipedia. Each canal has a bridge with a name every few hundred metres, nobody would look for them.
+- **Crossroads and junctions with a name** (`junction=yes`), like "Four Lane Ends". Roundabouts have their names as streets, and the exits of motorways are found as `M4 J33`, `J33` or `M4 Junction 33`.
+- **Service areas** at motorways and other large roads, also as `M4 services`, and with the name on the signs, which doesn't have the company in front of it.
+- **Lakes** of 300 m or more, but no rivers, canals and docks.
+- **Islands and rocks** that only have a name on their coastline. Bays, beaches, headlands and other islands are in the data as things of their own.
 
 ### Opening hours
 

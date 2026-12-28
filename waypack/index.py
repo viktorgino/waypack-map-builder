@@ -17,6 +17,7 @@ import numpy
 import shapely
 
 from waypack import hours, house_list, interpolation, kinds, normaliser, plugs, regions
+from waypack.landmarks import Landmarks
 from waypack.normaliser import normalised
 from waypack.projection import metres, project, project_line, scale
 from waypack.shapes import Relations, inner_point, main_part, mercator_area, nearest_to_middle
@@ -59,7 +60,8 @@ NUMBERED = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 NO_ADDRESS = {"motorway", "motorway_link", "trunk_link", "path", "cycleway", "bridleway", "track", "steps", "footway",
               "raceway", "construction", "proposed", "bus_stop", "platform", "corridor", "busway"}  # fmt: skip
 # These roads aren't there, or not yet. The map and the routes don't have them.
-NO_ROAD = {"proposed", "planned", "abandoned", "disused", "razed", "no"}
+NO_ROAD = {"proposed", "planned", "abandoned", "disused", "razed", "no",
+           "services", "rest_area"}  # areas, see landmarks.py  # fmt: skip
 # The entrance is more often on the larger road than in the lane behind the house: metres that the others seem farther
 MINOR = {"service": 20, "pedestrian": 5, "residential": 10, "unclassified": 10, "living_street": 10}
 
@@ -360,6 +362,7 @@ class Streets:
         self.guesses = Counter()  # what happened to the house numbers without a street in their address
         self.calculated = 0
         self._places = places
+        self._main_roads = [], []  # the points of motorways and trunk roads, and the number of the road for each
         self._lines = []  # for the nearest street: (street, whether it only has a number, class, line)
         ways = [way for way in ways if way[3] not in NO_ROAD]
         inside = self._parts_inside(ways, outline)
@@ -381,6 +384,9 @@ class Streets:
             row["ways"].append(way)
             if highway in NUMBERED:
                 row["refs"].update(refs)
+            if highway in ("motorway", "trunk"):
+                self._main_roads[0].extend(positions)
+                self._main_roads[1].extend([refs] * len(positions))
             if highway not in NO_ADDRESS and len(line) >= 4:
                 self._lines.append((row, only_number, highway, project_line(line)))
         for row in self.rows.values():
@@ -589,6 +595,14 @@ class Streets:
             ret[i] = row
         return ret
 
+    def main_roads_near(self, position, limit):
+        """The numbers of the motorways and trunk roads that pass a position"""
+        if isinstance(self._main_roads[0], list):
+            self._main_roads = numpy.array(self._main_roads[0]).reshape(-1, 2), self._main_roads[1]
+        points, refs = self._main_roads
+        distance = numpy.hypot(points[:, 0] - position[0], (points[:, 1] - position[1]) * scale(position)) * 0.1112
+        return sorted({ref for i in numpy.flatnonzero(distance < limit) for ref in refs[i]})
+
     def _nearest_ways(self, positions, limit, named=False):
         """
         For each position the nearest street that can have addresses, where larger ones have an advantage
@@ -621,7 +635,7 @@ class Streets:
 
 
 class PointsOfInterest:
-    def __init__(self, objects, relation_pois, places, outline, region):
+    def __init__(self, objects, relation_pois, landmarks, streets, places, outline, region):
         self._types = kinds.ItemTypes()
         self._places = places
         lines, stations, kept = defaultdict(list), [], []
@@ -649,6 +663,11 @@ class PointsOfInterest:
         rows = [self._row(poi, tag) for poi, tag in kept]
         rows += self._tourist_lines(lines, stations)
         rows += self._junctions(objects["junctions"], region.junction)
+        for found in landmarks.missing(streets, [(row["name"], row["position"]) for row in rows]):
+            tag = found["tag"]
+            item = self._types.of(tag, dict([tag.split("=")]))
+            rows.append(self._make(found["osm"] * 4 + OSM[found["kind"]], found["names"]["name"], found["names"], item,
+                                   tag, found["position"], words=found["words"]))  # fmt: skip
         inside = outline.contains([row["position"] for row in rows])
         self.rows = [row for row, is_inside in zip(rows, inside) if is_inside]
         # by cells, so that the ones around a place are read together
@@ -941,6 +960,7 @@ def main(region_id, build, source, result):
     shapes = Relations(objects)
     outline = Region(region.outline())
     relation_pois = add_relations(objects, shapes)
+    landmarks = Landmarks(objects, shapes)
     calculated = interpolation.calculate(objects.pop("number_lines"), objects["houses"])
     inside = outline.contains([house[7] for house in objects["houses"]])
     objects["houses"] = [house for house, is_inside in zip(objects["houses"], inside) if is_inside]
@@ -948,12 +968,12 @@ def main(region_id, build, source, result):
     calculated = [house for house, is_inside in zip(calculated, inside) if is_inside]
     areas = Areas(objects["relations"], shapes, region, outline)
     places = Places(objects["places"], region, outline, areas)
-    print(f"{len(places.rows)} places")
+    print(f"{len(places.rows)} places. Islands that are only a line in the extract: {landmarks.islands}")
     streets = Streets(objects.pop("streets"), objects["houses"], calculated, places, outline)
     count = sum(len(row["houses"]) for row in streets.rows)
     print(f"{len(streets.rows)} streets, {count} house numbers, {streets.calculated} of these are calculated")
     print(f"house numbers without a street, and how one was found: {dict(streets.guesses.most_common())}")
-    pois = PointsOfInterest(objects, relation_pois, places, outline, region)
+    pois = PointsOfInterest(objects, relation_pois, landmarks, streets, places, outline, region)
     print(f"{len(pois.rows)} points of interest")
     add_hours(pois.rows, build)
     add_plugs(pois.rows)

@@ -159,6 +159,38 @@ def addresses():
     return data
 
 
+def landmarks():
+    data = Data()
+    data.node(0, 0, place="town", name="Testford", population="5000")
+    data.way(square(100, 0, 3), natural="coastline", name="Gull Rock")
+    data.way(square(120, 0, 20), natural="coastline", name="Large Island")
+    data.way(square(160, 0, 3), natural="coastline", name="Known Island")
+    data.node(161, 1, place="island", name="Known Island")
+    data.way([(170, 0), (170, 5)], natural="coastline", name="Long Point")  # not an island
+    road = {"highway": "motorway", "ref": "M99"}
+    data.way([(20, -20), (20, 0)], **road)
+    data.way([(20, 0), (20, 5)], bridge="yes", bridge__name="Test Bridge;Pont y Prawf", **road)
+    data.way([(20.2, 0), (20.2, 5)], bridge="yes", bridge__name="Test Bridge;Pont y Prawf", **road)
+    data.way([(30, 0), (30, 0.2)], bridge="yes", bridge__name="Small Bridge", highway="track")
+    data.way([(32, 0), (32, 0.2)], bridge="yes", bridge__name="Old Bridge", highway="track", wikidata="Q1")
+    data.way([(34, 0), (34, 5)], bridge="yes", bridge__name="Street Bridge", name="Street Bridge",
+             highway="residential")  # fmt: skip
+    data.way(square(36, 0, 5), man_made="bridge", name="Test Viaduct", name__cy="Traphont y Prawf")
+    data.way([(40, 0), (40, 5)], tunnel="yes", tunnel__name="Road Tunnel", highway="primary", ref="A 3")
+    data.way([(42, 0), (42, 5)], tunnel="yes", tunnel__name="Rail Tunnel", railway="rail")
+    data.node(50, 0, junction="yes", name="Four Lane Ends")
+    data.node(52, 0, junction="yes")
+    data.way(square(20.5, -10, 2), highway="services", name="Moto Test West Services")
+    # on the other side of the motorway
+    data.way(square(19, -10, 0.5), highway="services", name="Moto Test West Services")
+    data.way(square(60, 0, 10), natural="water", water="lake", name="Llyn Prawf")
+    data.way(square(80, 0, 1), natural="water", name="Duck Pond")
+    outer = data.way(square(85, 0, 8))
+    data.relation([("way", outer, "outer")], type="multipolygon", natural="water", name="Loch Test")
+    data.way(square(95, 0, 4), natural="water", water="river", name="River Test")
+    return data
+
+
 class IndexTest(unittest.TestCase):
     """Builds the index from an extract that `extract` returns"""
 
@@ -203,7 +235,8 @@ class Village(IndexTest):
     def test_places(self):
         self.assertEqual(
             [("Testford", None, 5000), ("Hill", 1, None), ("Far Away", None, None), ("Far Corner", 3, None),
-             ("Nowhere", None, None), ("Ring", None, None), ("Eye", None, None), ("Unfinished", None, None)],
+             ("Nowhere", None, None), ("Ring", None, None), ("Eye", None, None), ("Unfinished", None, None),
+             ("Nowhere Island", None, None)],
             self.rows("select name, town, population from place order by id"))  # fmt: skip
         # a district has the names of its town as well, in all languages
         self.assertEqual([1, 2], self.find("rhyd prawf", 0))
@@ -305,6 +338,28 @@ class Addresses(IndexTest):
             "select place.name from street join place on place.id = street.place where street.name = 'Llandest'"))  # fmt: skip
         # it says which town, and no street is near
         self.assertEqual({"91"}, set(self.houses("Testford")))
+
+
+class Landmarks(IndexTest):
+    extract = staticmethod(landmarks)
+
+    def test_islands(self):
+        self.assertEqual([("Gull Rock", "place=islet"), ("Known Island", "place=island"),
+                          ("Large Island", "place=island"), ("Testford", "place=town")],
+                         self.rows("select place.name, tag from place join kind on kind.id = kind order by place.name"))  # fmt: skip
+
+    def test_bridges_and_others(self):
+        self.assertEqual([
+            ("Four Lane Ends", "junction=yes"), ("Llyn Prawf", "natural=water"), ("Loch Test", "natural=water"),
+            ("Moto Test West Services", "highway=services"), ("Moto Test West Services", "highway=services"),
+            ("Old Bridge", "man_made=bridge"), ("Road Tunnel", "man_made=tunnel"), ("Test Bridge", "man_made=bridge"),
+            ("Test Viaduct", "man_made=bridge"),
+        ], self.rows("select poi.name, tag from poi join kind on kind.id = kind order by poi.name, tag"))  # fmt: skip
+        for text in ("test bridge", "pont y prawf", "traphont prawf", "llyn prawf", "test west", "m99 services"):
+            self.assertTrue(self.find(text, 2), text)
+        self.assertEqual([("Test West Services",)] * 2, self.rows("select name from name where name like 'Test West%'"))
+        # a service area is no street
+        self.assertEqual([("A 3",), ("M99",), ("Street Bridge",)], self.rows("select name from street order by name"))
 
 
 if __name__ == "__main__":
