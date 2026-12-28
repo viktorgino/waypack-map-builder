@@ -1,6 +1,6 @@
 {
- "download_bytes": {"tiles": 117299560, "search": 7326484, "routing": 37451297},
- "index": {"area": 902, "place": 5545, "street": 55731, "street_way": 108300, "house": 10520, "house_cell": 14816, "postcode": 32949, "poi": 73359, "detail": 80061, "name": 22285, "opening_hours": 8861, "hours": 8646, "hours that may differ": 245, "plugs": 100, "plugs with a power": 92},
+ "download_bytes": {"tiles": 117299560, "search": 7350086, "routing": 37451297},
+ "index": {"area": 902, "place": 5558, "street": 55712, "street_way": 108273, "house": 10453, "house_cell": 14750, "postcode": 32949, "poi": 73958, "detail": 80061, "name": 22376, "opening_hours": 8861, "hours": 8646, "hours that may differ": 245, "plugs": 100, "plugs with a power": 92},
  "attributes": {
   "area.name:cy": {"4": 5, "6": 33, "8": 167, "10": 769, "12": 969, "14": 1973},
   "area.name:en": {"4": 2, "6": 12, "8": 46, "10": 168, "12": 236, "14": 591},
