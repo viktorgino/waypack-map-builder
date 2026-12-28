@@ -134,6 +134,15 @@ for _, line in ipairs(lines_of("buildings.txt")) do
 	end
 end
 
+-- What alerts.py has found out about cameras, school zones and light rails: {n123 = { direction = "270" }}
+local facts = {}
+for line in io.lines(os.getenv("WAYPACK_ALERTS") or error("WAYPACK_ALERTS has to be the file of alerts.py")) do
+	local object, name, value = line:match("^([nw]%d+)\t(%S+)\t(.+)$")
+	if not object then error("the file of alerts.py has a wrong line: " .. line) end
+	if not facts[object] then facts[object] = {} end
+	facts[object][name] = value
+end
+
 local function keys_of(...)
 	local found, ret = {}, {}
 	for _, list in ipairs({ ... }) do
@@ -307,6 +316,41 @@ local function read_numbers(routes)
 	return table.concat(numbers, ";"), list:find("[^;]") and list or ""
 end
 
+-- Whether a level crossing has barriers or gates. Nearly everybody uses crossing:barrier for it.
+local function barrier()
+	local value = Find("crossing:barrier"):lower()
+	if value == "no" or value == "none" then return "no" end
+	if value == "" then
+		value = Find("level_crossing"):lower()
+		local gate = Find("barrier")
+		if gate == "gate" or gate == "lift_gate" or gate == "swing_gate" then return "yes" end
+	end
+	for _, word in ipairs({ "yes", "full", "half", "gate", "barrier", "separate" }) do
+		if value:find(word, 1, true) then return "yes" end
+	end
+	return ""
+end
+
+-- What only a few points, streets and railways have, so that a driver can be told about them in time
+local function write_alerts(item)
+	local known = facts[OsmType():sub(1, 1) .. Id()] or {}
+	if item.name == "poi_level_crossing" then
+		text("barrier", barrier())
+	elseif item.name == "tec_common" then
+		local limit, direction = speed(Find("maxspeed")) or speed(known.maxspeed or ""), tonumber(known.direction)
+		if limit then AttributeNumeric("maxspeed", limit) end
+		if direction then AttributeNumeric("direction", direction) end
+		text("enforcement", known.enforcement or "")
+	elseif item.layer == "street" then
+		text("hazard", known.hazard or "")
+		text("hours", known.hours or "")
+	elseif item.name:find("^rail") then
+		local service = Find("service")
+		if service == "yard" or service == "siding" then Attribute("service", service) end
+		if item.name == "rail_light" and known.tram then AttributeBoolean("tram", true) end
+	end
+end
+
 local function write_street(level, ref, network)
 	if level >= 10 then
 		text("ref", ref)
@@ -376,6 +420,7 @@ local function write_point(item, add_layer)
 			text("name", Find("name"))
 		else
 			write_name(item, level)
+			if level == MAX_ZOOM then write_alerts(item) end
 		end
 	end
 end
@@ -428,6 +473,7 @@ function way_function()
 				write_name(item, level)
 				if ref then write_street(level, ref, network) end
 				write_height(item, level)
+				if level == MAX_ZOOM then write_alerts(item) end
 			end
 		elseif item.kind == "area" and closed then
 			local building = item.name == "poly_building"

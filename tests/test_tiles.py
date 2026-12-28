@@ -10,17 +10,19 @@ from pathlib import Path
 from unittest import mock
 from xml.sax.saxutils import quoteattr
 
-from waypack import pmtiles, tiles, vector_tile
+from waypack import alerts, pmtiles, tiles, vector_tile
 from waypack.projection import position_in
 
 
 def make_tiles(region, extract, folder, name="tiles"):
     """:return: the paths of the extract and of its tiles, without any sea"""
     data, sea, result = folder / f"{name}.osm.pbf", folder / "sea.geojson", folder / f"{name}.pmtiles"
+    facts = folder / "alerts.txt"
     extract.write(data)
     sea.write_text('{"type": "FeatureCollection", "features": []}', encoding="utf-8")
     with open(os.devnull, "w") as nothing, redirect_stdout(nothing):
-        tiles.main(region, data, sea, sea, folder, result)
+        alerts.main("2026010101", data, facts)
+        tiles.main(region, data, sea, sea, facts, folder, result)
     return data, result
 
 
@@ -58,10 +60,12 @@ class Extract:
         nodes = [self.node(up=lat - self._lat - (self._last + 1) / 1e5, right=lng - self._lng) for lat, lng in corners]
         return self.way([*nodes, nodes[0]], tags)
 
-    def relation(self, ways, relations=(), inner=(), **tags):
+    def relation(self, ways, relations=(), inner=(), nodes=None, **tags):
+        """:param nodes: {role: ids}"""
+        groups = [("way", ways, ""), ("relation", relations, ""), ("way", inner, "inner"),
+                  *(("node", ids, role) for role, ids in (nodes or {}).items())]  # fmt: skip
         members = "".join(f'<member type="{kind}" ref="{member}" role="{role}"/>'
-                          for kind, ids, role in (("way", ways, ""), ("relation", relations, ""), ("way", inner, "inner"))
-                          for member in ids)  # fmt: skip
+                          for kind, ids, role in groups for member in ids)  # fmt: skip
         number = len(self._relations) + 1
         self._relations.append(f'<relation id="{number}" version="1">{members}{self._tags(tags)}</relation>')
         return number

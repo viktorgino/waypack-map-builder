@@ -145,8 +145,8 @@ class Folders(unittest.TestCase):
         # the report is the same as of a build on one computer
         report = json.loads((self.output / "2026110101-report.json").read_text())
         self.assertEqual({"data.osm.pbf", "water.zip"}, set(report["inputs"]))
-        self.assertEqual({"extract", "index", "sea", "tiles", "routing", "manifest", "check_package", "check_content"},
-                         set(report["steps"]))  # fmt: skip
+        self.assertEqual({"extract", "index", "sea", "alerts", "tiles", "routing", "manifest", "check_package",
+                          "check_content"}, set(report["steps"]))  # fmt: skip
 
     def test_parts_that_do_not_fit(self):
         for part in ("search", "tiles", "routing"):

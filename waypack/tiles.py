@@ -1,7 +1,7 @@
 """Makes the tiles for drawing the map with Tilemaker, chapter 3 of the format.
 
-    python3 -m waypack.tiles <region id> <extract.osm.pbf> <sea.geojson> <sea-pieces.geojson> <work folder>
-                             <tiles.pmtiles>
+    python3 -m waypack.tiles <region id> <extract.osm.pbf> <sea.geojson> <sea-pieces.geojson> <alerts.txt>
+                             <work folder> <tiles.pmtiles>
 
 What is in the tiles is decided in profile/: tiles.lua and its tables.
 """
@@ -107,7 +107,7 @@ def described_layers(archive):
     return [layers[name] | {"minzoom": first[name], "maxzoom": LEVELS[0]} for name in LAYERS if name in first]
 
 
-def main(region_id, extract, sea, sea_in_pieces, work, result):
+def main(region_id, extract, sea, sea_in_pieces, alerts, work, result):
     region = regions.find(region_id)
     work = Path(work)
     outline = region.outline().bounds
@@ -125,6 +125,7 @@ def main(region_id, extract, sea, sea_in_pieces, work, result):
         "WAYPACK_PROFILE": str(PROFILE),
         "WAYPACK_LANGUAGES": " ".join(region.shown_languages),
         "WAYPACK_COUNTRY": region.countries[0],
+        "WAYPACK_ALERTS": str(Path(alerts).resolve()),
     }
     subprocess.run(
         ["tilemaker", "--input", extract, "--output", raw, "--config", config, "--process", PROFILE / "tiles.lua",
