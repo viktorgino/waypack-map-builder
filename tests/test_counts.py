@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from test_tiles import Extract
+
 from waypack import counts
 from waypack.vector_tile import Feature
 
@@ -65,6 +67,42 @@ class Counts(unittest.TestCase):
             read = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual({"download_bytes": {"tiles": 5}, "index": {"poi": 7}, "attributes": {"line.bridge": {"14": 1}},
                           "tiles": {"rail": {"12": [1, 1], "14": [2, 1]}}}, read)  # fmt: skip
+
+    def test_alerts(self):
+        """What a driver is told about is counted in the extract as well, so its loss is also noticed in a first build"""
+        extract = Extract(54.10, -4.60)
+        cameras = [extract.node({"highway": "speed_camera", "maxspeed": "30 mph", "enforcement": "average_speed"})
+                   for _ in range(4)]  # fmt: skip
+        extract.node({"highway": "speed_camera", "maxspeed": "Variable"})
+        for camera in cameras[:3]:
+            extract.relation([], nodes={"device": [camera], "from": [extract.node()], "to": [extract.node()]},
+                             type="enforcement", enforcement="maxspeed")  # fmt: skip
+        extract.relation([], nodes={"device": cameras}, type="enforcement", enforcement="maxspeed")
+        for value in ("no", "half", "full"):
+            extract.node({"railway": "level_crossing", "crossing:barrier": value})
+        extract.node({"railway": "level_crossing"})
+        for condition in ("20 mph @ (Mo-Fr 08:30-09:15)", "20 mph @ flashing"):
+            extract.line(highway="residential", hazard="school_zone", maxspeed__conditional=condition)
+        extract.line(highway="residential", maxspeed__conditional="30 mph @ (Mo-Fr 07:00-19:00)")
+        extract.line(railway="rail", service="yard")
+        for i in range(4):
+            extract.way([extract.node({"railway": "tram_stop"}), extract.node()], {"railway": "light_rail"})
+        extract.way([extract.node({"railway": "level_crossing"}), extract.node()], {"railway": "light_rail"})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.osm.pbf"
+            extract.write(path)
+            expected = counts.of_alerts(path)
+        self.assertEqual({"poi.maxspeed": 4, "poi.enforcement": 4, "poi.direction": 3, "poi.barrier": 3, "street.hazard": 2,
+                          "street.hours": 1, "line.service": 1, "line.tram": 3}, expected)  # fmt: skip
+
+        found = counts.TileCounts()
+        for name in ("maxspeed", "enforcement", "direction"):
+            found.add(14, Feature("poi", 1, {"type": "tec_common", name: 1}, b"", 4096))
+        found.add(14, Feature("line", 2, {"type": "rail_light", "tram": True}, b"", 4096))
+        # one of a few is enough, and one or two can be missing
+        self.assertEqual((["poi.barrier: 0 of 3"], 8), counts.compare_alerts(found, expected, 14))
+        expected["poi.barrier"], expected["poi.maxspeed"] = 0, 20
+        self.assertEqual(["poi.maxspeed: 1 of 20"], counts.compare_alerts(found, expected, 14)[0])
 
 
 if __name__ == "__main__":

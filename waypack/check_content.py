@@ -477,6 +477,8 @@ def check_counts(checks, search, found, region, extract, downloads, result):
     wrong, total = counts.compare_with_extract(
         found, search.db, houses, extract, LEVELS[0], region.postcode, has_networks(region.countries[0]))  # fmt: skip
     checks.result("common things of the extract are in the map", wrong, total)
+    wrong, total = counts.compare_alerts(found, counts.of_alerts(extract), LEVELS[0])
+    checks.result("what a driver is told about is in the map", wrong, total)
 
     sizes = {part: (downloads / name).stat().st_size for part, (name, _) in DOWNLOADS.items()}
     counts.write(result, found, counts.of_index(search.db), sizes)

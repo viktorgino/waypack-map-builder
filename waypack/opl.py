@@ -8,13 +8,15 @@ def _unescape(text):
     return re.sub("%([0-9a-f]+)%", lambda found: chr(int(found[1], 16)), text)
 
 
-def objects(extract, *filters):
+def objects(extract, *filters, alone=False):
     """
     :param filters: which objects, as `osmium tags-filter` wants them. What they consist of comes as well.
+    :param alone: without what they consist of, which is much faster
     :return: generator of (n, w or r, id, tags, the other fields by their first letter): first the nodes, then the ways,
              then the relations
     """
-    command = ["osmium", "tags-filter", "--no-progress", "-f", "opl,add_metadata=false", "-o", "-", extract, *filters]
+    command = ["osmium", "tags-filter", "--no-progress", *(["--omit-referenced"] if alone else []),
+               "-f", "opl,add_metadata=false", "-o", "-", extract, *filters]  # fmt: skip
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         for text in process.stdout:
             first, *others = text.rstrip("\n").split(" ")
