@@ -230,7 +230,7 @@ The log of `index` says how many places have which result. `share` in `checks.js
 
 Mappers write the power of a charger as `50 kW`, `50kW`, `50`, `50000` or `350 kW;40 kW`. `plugs` makes one text of all plugs, like `ccs:350,type2:22`, so that an app can look for "CCS with 50 kW or more". A power that can't be read or that isn't possible, like `32 A`, 150 kW for Type 2 or 2 kW for CCS, is left out, and the log of `index` lists these. The tags of OpenStreetMap are still there as well.
 
-**Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well. Tilemaker and Valhalla only get one thread for this, with several the results were different.
+**Two builds from the same data are the same,** byte by byte, except for the time in `created` of the manifest. With `SOURCE_DATE_EPOCH=<seconds>` that is the same as well, it can't be before the time of the data. Tilemaker and Valhalla only get one thread for this, with several the results were different.
 
 **A secret key doesn't belong into this repository.** `check-no-keys` looks for files that could be one, and `test-region` runs it. Git can do that before each commit: `ln -s ../../check-no-keys .git/hooks/pre-commit`
 
