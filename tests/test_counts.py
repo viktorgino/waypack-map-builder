@@ -16,6 +16,7 @@ class Counts(unittest.TestCase):
     before = {
         "download_bytes": {"tiles": 1000},
         "index": {"poi": 5000},
+        "points of interest": {"railway=station": 40},
         "attributes": {"street.network": {"10": 300, "14": 900}, "building.min_height": {"14": 3}, "line.toll": {"14": 2},
                        "place.name:cy": {"14": 9}, "place.name:th": {"6": 4, "14": 8}, "place.name:ur": {"14": 9}},
         "tiles": {"street_1_city": {"12": [900, 0], "14": [1000, 800]}, "rare": {"14": [9, 9]}},
@@ -25,7 +26,7 @@ class Counts(unittest.TestCase):
         now = copy.deepcopy(self.before)
         change(now)
         wrong, total = counts.compare_with_earlier(now, self.before, ["name:cy", "name:en"])
-        self.assertEqual(20, total)
+        self.assertEqual(21, total)
         return wrong
 
     def test_changes(self):
@@ -33,6 +34,8 @@ class Counts(unittest.TestCase):
         self.assertEqual([], self.wrong(lambda now: now["tiles"].pop("rare")))
         self.assertEqual([], self.wrong(lambda now: now["index"].update(poi=4100)))
         self.assertEqual(["poi in the index: 0 instead of 5000"], self.wrong(lambda now: now["index"].update(poi=0)))
+        self.assertEqual(["railway=station in the index: 0 instead of 40"],
+                         self.wrong(lambda now: now["points of interest"].pop("railway=station")))  # fmt: skip
         self.assertEqual(3, len(self.wrong(lambda now: now["tiles"].pop("street_1_city"))))
         self.assertEqual(["names of street_1_city at level 14: 0 instead of 800"],
                          self.wrong(lambda now: now["tiles"]["street_1_city"].update({"14": [1000, 0]})))  # fmt: skip
@@ -54,7 +57,7 @@ class Counts(unittest.TestCase):
 
     def test_without_attributes(self):
         """The first files had none"""
-        before = {key: value for key, value in self.before.items() if key != "attributes"}
+        before = {key: value for key, value in self.before.items() if key not in ("points of interest", "attributes")}
         self.assertEqual(([], 8), counts.compare_with_earlier(self.before, before, []))
 
     def test_file(self):
@@ -63,10 +66,10 @@ class Counts(unittest.TestCase):
             found.add(level, Feature("line", 2, {"type": "rail"} | tags, b"", 4096))
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "counts.json"
-            counts.write(path, found, {"poi": 7}, {"tiles": 5})
+            counts.write(path, found, {"poi": 7}, {"shop=x": 30}, {"tiles": 5})
             read = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual({"download_bytes": {"tiles": 5}, "index": {"poi": 7}, "attributes": {"line.bridge": {"14": 1}},
-                          "tiles": {"rail": {"12": [1, 1], "14": [2, 1]}}}, read)  # fmt: skip
+        self.assertEqual({"download_bytes": {"tiles": 5}, "index": {"poi": 7}, "points of interest": {"shop=x": 30},
+                          "attributes": {"line.bridge": {"14": 1}}, "tiles": {"rail": {"12": [1, 1], "14": [2, 1]}}}, read)  # fmt: skip
 
     def test_alerts(self):
         """What a driver is told about is counted in the extract as well, so its loss is also noticed in a first build"""

@@ -350,18 +350,6 @@ class Village(IndexTest):
 class Addresses(IndexTest):
     extract = staticmethod(addresses)
 
-    def test_interpolation(self):
-        houses = self.houses("Long Street")
-        calculated = {number: house for number, house in houses.items() if house[1]}
-        self.assertEqual({"3", "5", "6", "103", "106"}, set(calculated))
-        self.assertAlmostEqual(1.4, houses["6"][2], 1)
-        self.assertAlmostEqual(3.67, houses["106"][2], 1)
-        self.assertEqual("LD1 1AA", houses["6"][0])  # both ends have it
-        self.assertAlmostEqual(5, houses["4"][2], 1)  # its own point
-        self.assertEqual({"4", "13"}, {number for number, house in self.houses("Other Street").items() if house[1]})
-
-    def test_evidence_for_the_street(self):
-        there = self.houses("Long Street")
     def places_of(self, street):
         """The places that streets with this name are in, and their house numbers"""
         return {place: [house[0] for house in house_list.unpack(packed, (0, 0), (codes or "").split("|"))]
@@ -382,17 +370,35 @@ class Addresses(IndexTest):
         self.assertEqual({"Testford": ["2", "4", "6", "11", "13", "14", "26"]}, self.places_of("Other Street"))
         self.assertEqual({"Testford": ["12"]}, self.places_of("Other Place"))
 
+    def test_interpolation(self):
+        houses = self.houses("Long Street")
+        calculated = {number: house for number, house in houses.items() if house[1]}
+        self.assertEqual({"3", "5", "6", "103", "106"}, set(calculated))
+        self.assertAlmostEqual(1.4, houses["6"][2], 1)
+        self.assertAlmostEqual(3.67, houses["106"][2], 1)
+        self.assertEqual("LD1 1AA", houses["6"][0])  # both ends have it
+        self.assertAlmostEqual(5, houses["4"][2], 1)  # its own point
+        self.assertEqual({"4", "13"}, {number for number, house in self.houses("Other Street").items() if house[1]})
+
+    def test_evidence_for_the_street(self):
+        there = self.houses("Long Street")
         for number in ("70", "72", "74", "75", "80", "83", "90"):
             self.assertIn(number, there)
         self.assertEqual({"73"}, set(self.houses("Mews")))
         names = [name for (name,) in self.rows("select distinct name from street join house on street = id")]
         everywhere = [houses for name in names for houses in self.places_of(name).values()]
         self.assertFalse(any("92" in houses for houses in everywhere))
+        self.assertEqual(1, sum("60" in houses for houses in everywhere))
 
     def test_places_without_streets(self):
         self.assertEqual({"5"}, set(self.houses("Llandest")))
         self.assertEqual([("Llandest",)], self.rows(
             "select place.name from street join place on place.id = street.place where street.name = 'Llandest'"))  # fmt: skip
+        self.assertEqual({"Testford": ["301", "302"]}, self.places_of("Test Court"))
+        self.assertIn("303", self.houses("Long Street"))
+        self.assertTrue({"301", "302"}.isdisjoint(self.houses("Long Street")))
+        self.assertEqual({"Testford": ["1"]}, self.places_of("The Square"))
+        self.assertEqual({"Testford": ["1"]}, self.places_of("Freeport"))
         # it says which town, and no street is near
         self.assertEqual({"91"}, set(self.houses("Testford")))
 
@@ -401,33 +407,39 @@ class Addresses(IndexTest):
         search = check_content.Search(self.result)
         self.addCleanup(search.db.close)
         far = LAT + 0.05  # 5.5 km
-        self.assertEqual(1, sum("60" in houses for houses in everywhere))
         known = {
             "addresses": [["60", "Long Street", "Testford", LAT, LNG, 500], ["99", "Long Street", "Testford", LAT, LNG, 500]],
             "postcodes": [["LD1 1AB", LAT, LNG, 500], ["LD1 1AB", far, LNG, 500]],
-            "names": {"towns": [["Testford", LAT, LNG, 500], ["Test", LAT, LNG, 500]]},
-            "texts": {"streets": [["street long", LAT, LNG, 1000]]},
+            "names": {"towns": [["Testford", LAT, LNG, 500, "place=town"], ["Test", LAT, LNG, 500]]},
+            "texts": {"streets": [["street long", LAT, LNG, 1000], ["long street", LAT, LNG, 1000, "railway=station"]]},
             "positions": [["Testford", LAT, LNG], ["Llandest", LAT, LNG]],
-        self.assertEqual({"Testford": ["301", "302"]}, self.places_of("Test Court"))
-        self.assertIn("303", self.houses("Long Street"))
-        self.assertTrue({"301", "302"}.isdisjoint(self.houses("Long Street")))
-        self.assertEqual({"Testford": ["1"]}, self.places_of("The Square"))
-        self.assertEqual({"Testford": ["1"]}, self.places_of("Freeport"))
         }  # fmt: skip
-        wrong, total = check_content.missing_places(search, known)
-        self.assertEqual(9, total)
-        self.assertEqual([
-            "address 99 Long Street, Testford: nothing",
-            "postcode LD1 1AB: the nearest is 5.5 km away",
-            "towns: Test: nothing",
-            f"position {LAT}, {LNG}, it is in Testford: nothing",
-        ], wrong)  # fmt: skip
-        for entries, failed in ((3, False), (4, True)):
-            known = {"names": {"towns": [["Test", LAT, LNG, 500]] * entries}, "texts": {}, "positions": []}
+        self.assertEqual({
+            "addresses": (["address 99 Long Street, Testford: nothing"], 2),
+            "postcodes": (["postcode LD1 1AB: the nearest is 5.5 km away"], 2),
+            "towns": (["towns: Test: nothing"], 2),
+            # a street with the name of the station isn't the station
+            "streets": (["streets: long street: nothing"], 2),
+            "positions": ([f"position {LAT}, {LNG}, it is in Testford: nothing"], 2),
+        }, check_content.missing_places(search, known))  # fmt: skip
+
+        def check(**groups):
+            """:param groups: how many entries they have, and how many of these are missing"""
+            entries = {name: [["Testford", LAT, LNG, 500]] * (total - missing) + [["Test", LAT, LNG, 500]] * missing
+                       for name, (total, missing) in groups.items()}  # fmt: skip
             checks, output = check_content.Checks(), io.StringIO()
             with redirect_stdout(output):
-                check_content.check_known_places(checks, search, known)
-            self.assertEqual((failed, entries), (bool(checks.failed), output.getvalue().count("missing: towns: Test")))
+                check_content.check_known_places(checks, search, {"names": entries, "texts": {}, "positions": []})
+            self.assertEqual(sum(missing for _, missing in groups.values()), output.getvalue().count(": Test: nothing"))
+            return not checks.failed
+
+        # a few of all, but not most of one kind
+        self.assertTrue(check(towns=(20, 1), bridges=(6, 1), stations=(6, 1)))
+        self.assertFalse(check(towns=(20, 1), bridges=(6, 1), stations=(6, 1), lakes=(6, 1)))
+        self.assertTrue(check(towns=(90, 0), stations=(6, 2)))
+        self.assertFalse(check(towns=(90, 0), stations=(6, 3)))
+        self.assertTrue(check(towns=(90, 0), stations=(3, 1)))
+        self.assertFalse(check(towns=(90, 0), stations=(3, 2)))
 
 
 class Landmarks(IndexTest):

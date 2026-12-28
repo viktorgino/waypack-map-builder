@@ -123,8 +123,23 @@ The result is the same as from a single computer. All of them need the same vers
    ```
 3. **What is known about it,** `regions/<id>/checks.json`: towns, the counties of towns, addresses, lengths of routes, speed limits, roads and what kind of number they have, places with their opening hours, and points in the sea, on land and in lakes. They shouldn't come from OpenStreetMap, because they are there to find mistakes in it and in this program. `sources` says where they are from.
 
-   `regions/<id>/known.json` has 30 to 100 more: addresses, postcodes, junctions, stations, lakes and others, each with a position from another source and how many metres the map may be away from it. Any of them can disappear because a mapper has changed something, so three may be missing, or a tenth of them if that is more. The check prints each missing one. **With more of them the build stops.** Routes can have the usual minutes behind their length, then the time of the route has to be 0.7 to 1.35 times as long.
-4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, if a rare attribute like `min_height` is gone completely, or if a part of the download is over 20 % larger. Common things, and what a driver is told about, are also compared with the data, which works for the first build as well. If a change is right, a new copy has to replace the old one.
+   `regions/<id>/known.json` has 30 to 100 more: addresses, postcodes, junctions, stations, lakes and others, each with a position from another source and how many metres the map may be away from it. It looks like this, the names of the groups are free:
+   ```json
+   {
+     "source": "where all of this is from",
+     "addresses": [["58", "Cathedral Road", "Cardiff", 51.4855, -3.1936, 300]],
+     "postcodes": [["CF10 4UW", 51.4696, -3.1632, 300]],
+     "names": {"islands": [["Skomer", 51.7375, -5.295, 1500, "place=island"]]},
+     "texts": {"stations": [["Cardiff Central", 51.4755, -3.178, 800, "railway=station"]]},
+     "positions": [["Cardiff", 51.4755, -3.178]]
+   }
+   ```
+   `names` have to be there exactly like that, as the main name or another one. For `texts` it is enough if something has all of the words. The tag at the end can be left out. It says what has to have the name, otherwise a street called "Cardiff Central" would be enough. `positions` are in this town. `names`, `texts` and `positions` have to be there, but can be empty.
+
+   Any of them can disappear because a mapper has changed something. So three may be missing, or a tenth of all if that is more, and of each group one, or a third if that is more. The check prints each missing one. **With more of them the build stops.** A group with only one entry never stops it. The build reads both files before it starts, so a forgotten part doesn't cost hours.
+
+   Routes in `checks.json` can have the usual minutes behind their length, then the time of the route has to be 0.7 to 1.35 times as long.
+4. **After its first good build,** `regions/<id>/counts.json`, a copy of `<build>-counts.json`. The next builds stop if there is over 20 % less of something, if a rare attribute like `min_height` is gone completely, or if a part of the download is over 20 % larger. The points of interest are compared for each tag that is there at least 20 times. Common things, and what a driver is told about, are also compared with the data, which works for the first build as well. If a change is right, a new copy has to replace the old one.
 
 ## How it works
 

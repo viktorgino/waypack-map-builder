@@ -303,6 +303,8 @@ def main():
         raise SystemExit(f"{extract} doesn't exist")
     if not 1 <= arguments.number <= 99:
         raise SystemExit("The number of a build is between 1 and 99")
+    # what the last step needs, so that nobody waits for hours to see that something is missing in it
+    region.checks(), region.known(), region.outline()
     osm_time = time_of(extract)
     created = os.environ.get("SOURCE_DATE_EPOCH")  # for manifest.py
     if created and time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(created))) < osm_time:

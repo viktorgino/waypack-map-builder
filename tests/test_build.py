@@ -82,6 +82,13 @@ class Folders(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "is there already"):
             self.build()
 
+    def test_known_places(self):
+        """Without them nothing is started, the last step would stop after hours"""
+        with (mock.patch.object(build.regions.Region, "known", side_effect=SystemExit("known.json is missing")),
+              self.assertRaisesRegex(SystemExit, "known.json is missing")):  # fmt: skip
+            self.build()
+        self.assertFalse(self.output.exists())
+
     def test_replace(self):
         self.build()
         old = self.output / "2026110101-car" / "old"

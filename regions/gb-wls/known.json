@@ -40,37 +40,48 @@
       ["Pontcysyllte Aqueduct", 52.9706, -3.0878, 800],
       ["Newport Transporter Bridge", 51.5706, -2.9856, 800]
     ],
-    "nature": [
+    "lakes": [
+      ["Llyn Padarn", 53.1253, -4.1294, 2000, "natural=water"],
+      ["Llyn Tegid", 52.8833, -3.6333, 4000, "natural=water"],
+      ["Lake Vyrnwy", 52.78, -3.5, 5000, "natural=water"]
+    ],
+    "islands": [
+      ["South Stack", 53.3068, -4.6988, 800],
+      ["Skomer", 51.7375, -5.295, 1500, "place=island"],
+      ["Bardsey Island", 52.76, -4.79, 1500, "place=island"],
+      ["Puffin Island", 53.3185, -4.0296, 800]
+    ],
+    "hills and coast": [
       ["Worms Head", 51.5641, -4.3198, 800],
       ["Three Cliffs Bay", 51.5686, -4.1152, 800],
       ["Barafundle Bay", 51.6182, -4.9043, 800],
       ["Great Orme", 53.3333, -3.8556, 2500],
-      ["South Stack", 53.3068, -4.6988, 800],
       ["Pen y Fan", 51.8833, -3.4368, 800],
-      ["Snowdon", 53.0685, -4.0762, 1000],
-      ["Llyn Padarn", 53.1253, -4.1294, 2000],
-      ["Llyn Tegid", 52.8833, -3.6333, 4000],
-      ["Lake Vyrnwy", 52.78, -3.5, 5000],
-      ["Skomer", 51.7375, -5.295, 1500],
-      ["Bardsey Island", 52.76, -4.79, 1500],
-      ["Puffin Island", 53.3185, -4.0296, 800]
+      ["Snowdon", 53.0685, -4.0762, 1000]
     ]
   },
   "texts": {
-    "junctions and services": [
-      ["M4 J33", 51.5063, -3.3054, 800],
-      ["Culverhouse Cross", 51.4657, -3.2704, 800],
-      ["Brynglas Tunnels", 51.6033, -2.9974, 800],
-      ["Magor Services", 51.5879, -2.8371, 800],
-      ["Pont Abraham Services", 51.7475, -4.0658, 800]
+    "motorway junctions": [
+      ["M4 J33", 51.5063, -3.3054, 800, "highway=motorway_junction"],
+      ["M4 J49", 51.7451, -4.0651, 1200, "highway=motorway_junction"]
     ],
-    "stations and airports": [
-      ["Cardiff Central", 51.4755, -3.178, 800],
-      ["Swansea station", 51.6253, -3.9409, 800],
-      ["Aberystwyth station", 52.4139, -4.0816, 800],
-      ["Wrexham General", 53.0508, -3.0014, 800],
-      ["Holyhead station", 53.308, -4.631, 800],
-      ["Cardiff Airport", 51.3967, -3.3433, 2000]
+    "services": [
+      ["Magor Services", 51.5879, -2.8371, 800, "highway=services"],
+      ["Pont Abraham Services", 51.7475, -4.0658, 800, "highway=services"]
+    ],
+    "other junctions and tunnels": [
+      ["Culverhouse Cross", 51.4657, -3.2704, 800],
+      ["Brynglas Tunnels", 51.6033, -2.9974, 800]
+    ],
+    "stations": [
+      ["Cardiff Central", 51.4755, -3.178, 800, "railway=station"],
+      ["Swansea", 51.6253, -3.9409, 800, "railway=station"],
+      ["Aberystwyth", 52.4139, -4.0816, 800, "railway=station"],
+      ["Wrexham General", 53.0508, -3.0014, 800, "railway=station"],
+      ["Holyhead", 53.308, -4.631, 800, "railway=station"]
+    ],
+    "airports": [
+      ["Cardiff Airport", 51.3967, -3.3433, 2000, "aeroway=aerodrome"]
     ],
     "sights": [
       ["Conwy Castle", 53.28, -3.8256, 800],

@@ -42,6 +42,9 @@ KNOWN_ADDRESS = 300
 # So many things of known.json may be missing: mappers rename a shop, or somebody deletes an island. With more of them
 # something is wrong with the map. At least three may be, so that a small list isn't stricter than a large one.
 KNOWN_MISSING, FEW_MISSING = 0.1, 3
+# Of one kind, for example of the stations, more can be missing by chance. But two that are more than a third of their
+# kind are too many, otherwise nobody would notice a map without any station.
+KIND_MISSING, FEW_OF_KIND = 1 / 3, 1
 NEAR_STREET = 1000  # metres, from a known position to the middle of the nearest street
 # Parts of the time that others give for a route. They think of other traffic than Valhalla. Without speed limits, or with
 # kilometres instead of miles, the time would be farther away.
@@ -385,19 +388,20 @@ def check_known(checks, search, known):
 def missing_places(search, known):
     """
     What known.json has and the index can't find. Each entry has a position in degrees, and most of them how many metres
-    the result can be away from it.
+    the result can be away from it. Names and texts can also have a tag behind that, like railway=station, so that the
+    station itself has to be there and not only a street with its name.
 
-    :return: (descriptions, how many entries there are)
+    :return: {kind: (descriptions, how many entries there are)}
     """
-    wrong, total = [], 0
+    ret = {}
 
-    def look(what, found, near, metres_away=None):
+    def look(kind, what, found, near, metres_away=None):
         """:param found: the positions of what the index has"""
-        nonlocal total
-        total += 1
+        wrong, total = ret.get(kind, ([], 0))
         best = min((metres(position, near) for position in found), default=None)
         if best is None or metres_away and best > metres_away:
             wrong.append(f"{what}: {'nothing' if best is None else f'the nearest is {best / 1000:.1f} km away'}")
+        ret[kind] = wrong, total + 1
 
     def micro(lat, lng):
         return round(lat * 1e6), round(lng * 1e6)
@@ -408,24 +412,27 @@ def missing_places(search, known):
             name, houses = search.houses(row)
             if normalised(name) == normalised(street):
                 found += [house[1] for house in houses if house[0].upper() == number.upper()]
-        look(f"address {number} {street}, {town}", found, near, limit)
+        look("addresses", f"address {number} {street}, {town}", found, near, limit)
     for code, lat, lng, limit in known.get("postcodes", ()):
         found = search.db.execute("select lat, lng from postcode where code = ?", (code.replace(" ", ""),)).fetchall()
-        look(f"postcode {code}", found, micro(lat, lng), limit)
+        look("postcodes", f"postcode {code}", found, micro(lat, lng), limit)
     # something with exactly this name, or with all words of the text
     entries = [(group, True, *entry) for group, entries in known["names"].items() for entry in entries]
     entries += [(group, False, *entry) for group, entries in known["texts"].items() for entry in entries]
-    for group, is_name, text, lat, lng, limit in entries:
+    for group, is_name, text, lat, lng, limit, *tag in entries:
         found = []
         for kind, table in enumerate(("place", "street", "poi")):
             for row in search.rows(text, kind):
-                sql = f"select name, lat, lng from {table} where id = ?"
-                name, *position = search.db.execute(sql, (row,)).fetchone()
+                own = "null" if table == "street" else f"(select tag from kind where kind.id = {table}.kind)"
+                sql = f"select {own}, name, lat, lng from {table} where id = ?"
+                own, name, *position = search.db.execute(sql, (row,)).fetchone()
+                if tag and own != tag[0]:
+                    continue
                 others = search.db.execute("select name from name where object = ?", (row * 4 + kind,))
                 names = [name, *(name for (others,) in others for name in others.split(";"))]
                 if not is_name or any(normaliser.words(text) == normaliser.words(name) for name in names):
                     found.append(position)
-        look(f"{group}: {text}", found, micro(lat, lng), limit)
+        look(group, f"{group}: {text}", found, micro(lat, lng), limit)
     for town, lat, lng in known["positions"]:
         y, x = near = micro(lat, lng)
         reach_y = round(NEAR_STREET / 0.1112)
@@ -436,18 +443,29 @@ def missing_places(search, known):
             "left join place town on town.id = place.town where street.lat between ? and ? and street.lng between ? and ?",
             (y - reach_y, y + reach_y, x - reach_x, x + reach_x))  # fmt: skip
         nearest = min(streets, key=lambda street: metres(street[:2], near), default=(0, 0, "nothing", None))
-        look(f"position {lat}, {lng}, it is in {nearest[3] or nearest[2]}", [near] if town in nearest[2:] else [], near)
-    return wrong, total
+        where = f"position {lat}, {lng}, it is in {nearest[3] or nearest[2]}"
+        look("positions", where, [near] if town in nearest[2:] else [], near)
+    return ret
 
 
 def check_known_places(checks, search, known):
     """A few may be missing, but each of them is printed, because somebody should look for the reason"""
-    wrong, total = missing_places(search, known)
+    result = missing_places(search, known)
+    failed = []
+    for kind, (wrong, total) in result.items():
+        allowed = max(FEW_OF_KIND, int(KIND_MISSING * total))
+        for text in wrong:
+            print(f"       missing: {text}")
+        print(f"       {kind}: {len(wrong)} of {total} are missing, {allowed} may be")
+        if len(wrong) > allowed:
+            failed.append(f"{len(wrong)} of {total} {kind}")
+    count, total = (sum(numbers) for numbers in zip(*((len(wrong), total) for wrong, total in result.values())))
     allowed = max(FEW_MISSING, int(KNOWN_MISSING * total))
-    for text in wrong:
-        print(f"       missing: {text}")
-    print(f"       {len(wrong)} of {total} known places are missing, {allowed} may be")
-    checks.result("known places of other sources are found", wrong if len(wrong) > allowed else [], total)
+    print(f"       {count} of all {total} known places are missing, {allowed} may be")
+    if count > allowed:
+        failed.append(f"{count} of all {total}")
+    # each kind counts as one, and all together as one more
+    checks.result("enough of the known places of other sources are found", failed, len(result) + 1)
 
 
 def tile_of(level, lat, lng):
@@ -558,7 +576,7 @@ def check_counts(checks, search, found, region, extract, downloads, result):
     checks.result("what a driver is told about is in the map", wrong, total)
 
     sizes = {part: (downloads / name).stat().st_size for part, (name, _) in DOWNLOADS.items()}
-    counts.write(result, found, counts.of_index(search.db), sizes)
+    counts.write(result, found, counts.of_index(search.db), counts.of_points(search.db), sizes)
     earlier = region.folder / "counts.json"
     if not earlier.is_file():
         print(f"       there is no {earlier.name} of an earlier build, so nothing can be compared with it")

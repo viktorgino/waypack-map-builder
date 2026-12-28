@@ -18,25 +18,29 @@
       ["Bride", 54.3823, -4.3888, 3000],
       ["Andreas", 54.367, -4.444, 3000]
     ],
-    "nature": [
+    "islands": [
+      ["Calf of Man", 54.0528, -4.8203, 1500, "place=island"],
+      ["Chicken Rock", 54.0378, -4.8386, 800]
+    ],
+    "hills and coast": [
       ["Snaefell", 54.2633, -4.4616, 800],
       ["South Barrule", 54.149, -4.67, 800],
-      ["Calf of Man", 54.0528, -4.8203, 1500],
       ["Point of Ayre", 54.4157, -4.3681, 1500],
       ["Langness Point", 54.0625, -4.6208, 2000],
-      ["Chicken Rock", 54.0378, -4.8386, 800],
       ["Maughold Head", 54.2957, -4.3094, 1500],
       ["Spanish Head", 54.0569, -4.7814, 1000],
       ["Calf Sound", 54.0608, -4.7989, 1000]
     ]
   },
   "texts": {
-    "stations and airports": [
-      ["Douglas station", 54.1478, -4.4861, 800],
-      ["Port Erin station", 54.085, -4.758, 800],
-      ["Castletown station", 54.0789, -4.6494, 800],
-      ["Port Soderick", 54.126, -4.537, 800],
-      ["Isle of Man Airport", 54.0833, -4.6233, 2000]
+    "stations": [
+      ["Douglas", 54.1478, -4.4861, 800, "railway=station"],
+      ["Port Erin", 54.085, -4.758, 800, "railway=station"],
+      ["Castletown", 54.0789, -4.6494, 800, "railway=station"],
+      ["Port Soderick", 54.126, -4.537, 800, "railway=station"]
+    ],
+    "airports": [
+      ["Isle of Man Airport", 54.0833, -4.6233, 2000, "aeroway=aerodrome"]
     ],
     "sights": [
       ["Peel Castle", 54.2264, -4.6992, 800],

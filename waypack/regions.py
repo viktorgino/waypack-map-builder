@@ -8,6 +8,8 @@ import shapely
 import shapely.geometry
 
 FOLDER = Path(__file__).resolve().parent.parent / "regions"
+CHECKS = ("towns", "counties", "addresses", "hours", "routes", "roads", "sea", "land", "lakes")  # in each checks.json
+KNOWN = ("names", "texts", "positions")  # in each known.json, "addresses" and "postcodes" can be missing
 
 
 @dataclass(frozen=True)
@@ -49,13 +51,33 @@ class Region:
 
     def checks(self):
         """Known towns, addresses and routes, and the sizes to compare with"""
-        with open(self.folder / "checks.json", encoding="utf-8") as file:
-            return json.load(file)
+        return self._read("checks.json", CHECKS)
 
     def known(self):
         """Addresses, postcodes, junctions, stations and others that a map has to find, from other sources"""
-        with open(self.folder / "known.json", encoding="utf-8") as file:
-            return json.load(file)
+        ret = self._read("known.json", KNOWN)
+        groups = {"addresses": (ret.get("addresses", []), {6}), "postcodes": (ret.get("postcodes", []), {4}),
+                  "positions": (ret["positions"], {3})}  # fmt: skip
+        for part in ("names", "texts"):
+            groups |= {name: (entries, {4, 5}) for name, entries in ret[part].items()}
+        for name, (entries, lengths) in groups.items():
+            for entry in entries:
+                if len(entry) not in lengths:
+                    raise SystemExit(f"{self.folder / 'known.json'}: {entry} of {name} doesn't have {max(lengths)} fields")
+        return ret
+
+    def _read(self, name, parts):
+        """The build reads these files before its first step, because it needs them hours later"""
+        path = self.folder / name
+        if not path.is_file():
+            raise SystemExit(f"{path} is missing, README.md says what is in it")
+        try:
+            ret = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as error:
+            raise SystemExit(f"{path} can't be read: {error}") from None
+        if missing := [part for part in parts if part not in ret]:
+            raise SystemExit(f"{path} lacks {', '.join(missing)}. README.md says what is in it.")
+        return ret
 
 
 def load():

@@ -2,9 +2,12 @@
 
 import json
 import re
+import tempfile
 import unittest
 import zoneinfo
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest import mock
 
 from waypack import regions
 from waypack.check_content import has_networks
@@ -36,6 +39,24 @@ class Countries(unittest.TestCase):
                 self.assertEqual(time.astimezone(zone).utcoffset(), time.astimezone(same).utcoffset(), name)
         region = regions.find("im")
         self.assertEqual((["Europe/Isle_of_Man"], ["Europe/London"]), (region.timezones, region.routing_timezones))
+
+    def test_known_places(self):
+        """The build reads them before it starts, so a forgotten part has to stop it there and not hours later"""
+        for entry in regions.load()["regions"]:
+            region = regions.find(entry["id"])
+            self.assertTrue(region.checks() and region.known())
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(regions, "FOLDER", Path(folder)):
+            path = region.folder / "known.json"
+            path.parent.mkdir()
+            good = {"names": {"towns": [["Cardiff", 51.48, -3.18, 3000]]}, "texts": {}, "positions": []}
+            for text, message in ((None, "is missing"), ("{", "can't be read"), ('{"names": {}}', "lacks texts, positions"),
+                                  (json.dumps(good | {"positions": [["Cardiff", 51.48]]}), "of positions doesn't have 3")):  # fmt: skip
+                if text:
+                    path.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, message):
+                    region.known()
+            path.write_text(json.dumps(good), encoding="utf-8")
+            self.assertEqual(good, region.known())
 
 
 if __name__ == "__main__":

@@ -50,50 +50,56 @@
       ["Kingsway Tunnel", 53.413, -3.01, 2500],
       ["Hanger Lane Gyratory", 51.5211, -0.2917, 1500]
     ],
-    "nature": [
-      ["Windermere", 54.3583, -2.9361, 9000],
-      ["Ullswater", 54.5775, -2.875, 6000],
-      ["Kielder Water", 55.1833, -2.5, 5000],
-      ["Rutland Water", 52.6667, -0.6667, 3000],
+    "lakes": [
+      ["Windermere", 54.3583, -2.9361, 9000, "natural=water"],
+      ["Ullswater", 54.5775, -2.875, 6000, "natural=water"],
+      ["Kielder Water", 55.1833, -2.5, 5000, "natural=water"],
+      ["Rutland Water", 52.6667, -0.6667, 3000, "natural=water"]
+    ],
+    "islands": [
+      ["Lundy", 51.18, -4.67, 3000, "place=island"],
+      ["Brownsea Island", 50.6917, -1.9722, 2000, "place=island"],
+      ["Burgh Island", 50.2797, -3.9003, 800, "place=island"]
+    ],
+    "hills and coast": [
       ["Scafell Pike", 54.4542, -3.2116, 800],
-      ["Lundy", 51.18, -4.67, 3000],
       ["Flamborough Head", 54.116, -0.083, 1500],
       ["Beachy Head", 50.7375, 0.2475, 1500],
       ["Kynance Cove", 49.974, -5.23, 800],
-      ["Durdle Door", 50.6211, -2.277, 800],
-      ["Brownsea Island", 50.6917, -1.9722, 2000],
-      ["Burgh Island", 50.2797, -3.9003, 800]
-    ],
-    "junctions": [
-      ["M6 J6", 52.5101, -1.8638, 1200],
-      ["M1 J21A", 52.6358, -1.218, 1200],
-      ["M5 J20", 51.4322, -2.8387, 1200],
-      ["M62 J24", 53.6717, -1.8332, 1200],
-      ["M56 J7", 53.3627, -2.3856, 1200],
-      ["M11 J8", 51.8717, 0.1992, 1200],
-      ["M6 J44", 54.9301, -2.9463, 1200],
-      ["M5 J29", 50.7288, -3.4624, 1200],
-      ["M1 J33", 53.3985, -1.3498, 1200],
-      ["M55 J1", 53.8008, -2.7167, 1200]
+      ["Durdle Door", 50.6211, -2.277, 800]
     ]
   },
   "texts": {
-    "services": [
-      ["Tebay Services", 54.45, -2.608, 800],
-      ["Keele Services", 52.9939, -2.2905, 800],
-      ["Woolley Edge Services", 53.6226, -1.5494, 800],
-      ["Wetherby Services", 53.947, -1.368, 800],
-      ["Exeter Services", 50.7161, -3.4641, 800]
+    "motorway junctions": [
+      ["M6 J6", 52.5101, -1.8638, 1200, "highway=motorway_junction"],
+      ["M1 J21A", 52.6358, -1.218, 1200, "highway=motorway_junction"],
+      ["M5 J20", 51.4322, -2.8387, 1200, "highway=motorway_junction"],
+      ["M62 J24", 53.6717, -1.8332, 1200, "highway=motorway_junction"],
+      ["M56 J7", 53.3627, -2.3856, 1200, "highway=motorway_junction"],
+      ["M11 J8", 51.8717, 0.1992, 1200, "highway=motorway_junction"],
+      ["M6 J44", 54.9301, -2.9463, 1200, "highway=motorway_junction"],
+      ["M5 J29", 50.7288, -3.4624, 1200, "highway=motorway_junction"],
+      ["M1 J33", 53.3985, -1.3498, 1200, "highway=motorway_junction"],
+      ["M55 J1", 53.8008, -2.7167, 1200, "highway=motorway_junction"]
     ],
-    "stations and airports": [
-      ["York station", 53.9583, -1.093, 800],
-      ["Manchester Piccadilly", 53.477, -2.23, 800],
-      ["Bristol Temple Meads", 51.449, -2.58, 800],
-      ["Lincoln station", 53.226, -0.539, 800],
-      ["Newcastle station", 54.9684, -1.617, 800],
-      ["Penzance station", 50.122, -5.533, 800],
-      ["Manchester Airport", 53.3539, -2.275, 2500],
-      ["Leeds Bradford Airport", 53.8661, -1.6608, 2000]
+    "services": [
+      ["Tebay Services", 54.45, -2.608, 800, "highway=services"],
+      ["Keele Services", 52.9939, -2.2905, 800, "highway=services"],
+      ["Woolley Edge Services", 53.6226, -1.5494, 800, "highway=services"],
+      ["Wetherby Services", 53.947, -1.368, 800, "highway=services"],
+      ["Exeter Services", 50.7161, -3.4641, 800, "highway=services"]
+    ],
+    "stations": [
+      ["York", 53.9583, -1.093, 800, "railway=station"],
+      ["Manchester Piccadilly", 53.477, -2.23, 800, "railway=station"],
+      ["Bristol Temple Meads", 51.449, -2.58, 800, "railway=station"],
+      ["Lincoln", 53.226, -0.539, 800, "railway=station"],
+      ["Newcastle", 54.9684, -1.617, 800, "railway=station"],
+      ["Penzance", 50.122, -5.533, 800, "railway=station"]
+    ],
+    "airports": [
+      ["Manchester Airport", 53.3539, -2.275, 2500, "aeroway=aerodrome"],
+      ["Leeds Bradford Airport", 53.8661, -1.6608, 2000, "aeroway=aerodrome"]
     ],
     "sights": [
       ["York Minster", 53.9619, -1.0819, 800],

@@ -39,45 +39,51 @@
       ["Glenfinnan Viaduct", 56.8763, -5.4319, 800],
       ["Clyde Tunnel", 55.8687, -4.3312, 800]
     ],
-    "nature": [
-      ["Loch Ness", 57.3, -4.45, 20000],
-      ["Loch Lomond", 56.0667, -4.5833, 20000],
-      ["Loch Awe", 56.2978, -5.235, 20000],
-      ["Loch Morar", 56.95, -5.6722, 8000],
-      ["Ben Nevis", 56.7968, -5.0035, 800],
-      ["Isle of May", 56.1858, -2.5575, 1500],
+    "lakes": [
+      ["Loch Ness", 57.3, -4.45, 20000, "natural=water"],
+      ["Loch Lomond", 56.0667, -4.5833, 20000, "natural=water"],
+      ["Loch Awe", 56.2978, -5.235, 20000, "natural=water"],
+      ["Loch Morar", 56.95, -5.6722, 8000, "natural=water"]
+    ],
+    "islands": [
+      ["Isle of May", 56.1858, -2.5575, 1500, "place=island"],
       ["Staffa", 56.4361, -6.3403, 800],
-      ["Ailsa Craig", 55.2519, -5.1164, 1500],
+      ["Ailsa Craig", 55.2519, -5.1164, 1500, "place=island"],
       ["Bass Rock", 56.0778, -2.6403, 800],
-      ["Iona", 56.33, -6.41, 3000],
+      ["Iona", 56.33, -6.41, 3000, "place=island"]
+    ],
+    "hills and coast": [
+      ["Ben Nevis", 56.7968, -5.0035, 800],
       ["Sandwood Bay", 58.5396, -5.0623, 800],
       ["Dunnet Head", 58.6569, -3.3769, 2500],
       ["Cape Wrath", 58.62, -5, 3000]
-    ],
-    "junctions": [
-      ["M9 J8", 56.043, -3.815, 1200],
-      ["M74 J13", 55.5034, -3.6957, 1200],
-      ["M90 J6", 56.208, -3.436, 1200],
-      ["M80 J4", 55.922, -4.063, 1200],
-      ["M73 J2", 55.853, -4.0898, 1200],
-      ["M74 J4", 55.8326, -4.1009, 1200]
     ]
   },
   "texts": {
-    "services": [
-      ["Abington Services", 55.5068, -3.6948, 800],
-      ["Harthill Services", 55.8634, -3.7583, 800],
-      ["Kinross Services", 56.2096, -3.4393, 800],
-      ["Stirling Services", 56.0762, -3.9216, 800]
+    "motorway junctions": [
+      ["M9 J8", 56.043, -3.815, 1200, "highway=motorway_junction"],
+      ["M74 J13", 55.5034, -3.6957, 1200, "highway=motorway_junction"],
+      ["M90 J6", 56.208, -3.436, 1200, "highway=motorway_junction"],
+      ["M80 J4", 55.922, -4.063, 1200, "highway=motorway_junction"],
+      ["M73 J2", 55.853, -4.0898, 1200, "highway=motorway_junction"],
+      ["M74 J4", 55.8326, -4.1009, 1200, "highway=motorway_junction"]
     ],
-    "stations and airports": [
-      ["Glasgow Central", 55.8603, -4.2581, 800],
-      ["Edinburgh Waverley", 55.9521, -3.1893, 800],
-      ["Inverness station", 57.48, -4.223, 800],
-      ["Aberdeen station", 57.1436, -2.0985, 800],
-      ["Mallaig station", 57.0056, -5.8302, 800],
-      ["Edinburgh Airport", 55.95, -3.3725, 2000],
-      ["Glasgow Airport", 55.8719, -4.4331, 2000]
+    "services": [
+      ["Abington Services", 55.5068, -3.6948, 800, "highway=services"],
+      ["Harthill Services", 55.8634, -3.7583, 800, "highway=services"],
+      ["Kinross Services", 56.2096, -3.4393, 800, "highway=services"],
+      ["Stirling Services", 56.0762, -3.9216, 800, "highway=services"]
+    ],
+    "stations": [
+      ["Glasgow Central", 55.8603, -4.2581, 800, "railway=station"],
+      ["Edinburgh Waverley", 55.9521, -3.1893, 800, "railway=station"],
+      ["Inverness", 57.48, -4.223, 800, "railway=station"],
+      ["Aberdeen", 57.1436, -2.0985, 800, "railway=station"],
+      ["Mallaig", 57.0056, -5.8302, 800, "railway=station"]
+    ],
+    "airports": [
+      ["Edinburgh Airport", 55.95, -3.3725, 2000, "aeroway=aerodrome"],
+      ["Glasgow Airport", 55.8719, -4.4331, 2000, "aeroway=aerodrome"]
     ],
     "sights": [
       ["Edinburgh Castle", 55.9486, -3.2008, 800],

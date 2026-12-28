@@ -15,6 +15,7 @@ from waypack import opl
 ENOUGH = 0.7  # of what the extract has. Some of it is outside of the region, twice there, or not good enough.
 FEWER, LARGER = 0.8, 1.2  # than in the earlier build
 FEW = 10  # so many can always be missing
+COMMON = 20  # the index has hundreds of kinds of points of interest, and most of them only a few times
 GONE = 3  # but if an attribute was there so often, some of it has to be left
 
 # Tags that are common everywhere, and the types that they have in the tiles of the last level
@@ -98,6 +99,13 @@ def of_index(db):
     for name, form in CALCULATED.items():
         ret[name] = db.execute(query, (name.split(" ")[0], form)).fetchone()[0]
     return ret
+
+
+def of_points(db):
+    """How many points of interest each tag has, without the rare ones"""
+    query = ("select tag, count(*) as number from poi join kind on kind.id = poi.kind group by tag having number >= ? "
+             "order by tag")  # fmt: skip
+    return dict(db.execute(query, (COMMON,)).fetchall())
 
 
 def of_extract(extract):
@@ -194,7 +202,7 @@ def compare_with_extract(tiles, db, houses, extract, last_level, postcode, has_n
     return wrong, len(pairs)
 
 
-def write(path, tiles, index, sizes):
+def write(path, tiles, index, points, sizes):
     """A line for each attribute: {level: count}, and for each type: {level: [count, with a name]}"""
     types = {}
     for (kind, level), count in sorted(tiles.all.items()):
@@ -205,7 +213,7 @@ def write(path, tiles, index, sizes):
     attributes, types = (",\n".join(f"  {json.dumps(name)}: {json.dumps(levels)}" for name, levels in table.items())
                          for table in (attributes, types))  # fmt: skip
     text = (f'{{\n "download_bytes": {json.dumps(sizes)},\n "index": {json.dumps(index)},\n'
-            f' "attributes": {{\n{attributes}\n }},\n "tiles": {{\n{types}\n }}\n}}\n')  # fmt: skip
+            f' "points of interest": {json.dumps(points)},\n "attributes": {{\n{attributes}\n }},\n "tiles": {{\n{types}\n }}\n}}\n')  # fmt: skip
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
@@ -232,7 +240,9 @@ def compare_with_earlier(now, earlier, shown_names):
 
     for table, before in earlier["index"].items():
         compare(f"{table} in the index", now["index"].get(table, 0), before)
-    # the first counts were written without them
+    # the first counts were written without the points and the attributes
+    for tag, before in earlier.get("points of interest", {}).items():
+        compare(f"{tag} in the index", now["points of interest"].get(tag, 0), before)
     attributes = earlier.get("attributes", {})
     for name, levels in attributes.items():
         for level, before in levels.items():
